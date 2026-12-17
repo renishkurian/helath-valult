@@ -186,8 +186,58 @@ class HealthVaultRepository(
         favorite: Boolean = false
     ): List<VaultItemOut> {
         val items = api.listVaultItems(q, itemType, folderId, favorite)
-        com.rklab.healthvault.data.VaultAutofillStore.save(appContext, items)
+        // Only a full, unfiltered list may replace the autofill cache: a search
+        // or folder view would otherwise shrink autofill to that subset.
+        if (q.isNullOrBlank() && itemType == null && folderId == null && !favorite) {
+            com.rklab.healthvault.data.VaultAutofillStore.save(appContext, items)
+        }
         return items
+    }
+
+    /** Re-pull logins for autofill (background sync; silent if Passwords is locked). */
+    suspend fun refreshAutofillCache() {
+        runCatching { listVaultItems() }
+    }
+
+    /**
+     * Save a login Android offered to store after a sign-in. Updates the password
+     * of a matching login (same site/app and username) or creates a new one.
+     * Returns a short message for the user.
+     */
+    suspend fun saveAutofillLogin(
+        webDomain: String?,
+        packageName: String?,
+        appLabel: String?,
+        username: String?,
+        password: String
+    ): String {
+        val store = com.rklab.healthvault.data.VaultAutofillStore
+        val match = com.rklab.healthvault.autofill.AutofillMatch
+        val uri = match.uriFor(webDomain, packageName)
+        val user = username?.trim()?.takeIf { it.isNotEmpty() }
+        val existing = store.load(appContext).firstOrNull {
+            store.matches(it, webDomain, packageName) && (it.username ?: "").equals(user ?: "", ignoreCase = true)
+        }
+        return if (existing != null) {
+            if (existing.password == password) return "Already saved in Vault Hub"
+            updateVaultItem(existing.id, VaultItemUpdate(password = password))
+            "Updated password for ${existing.name}"
+        } else {
+            val name = match.hostOf(webDomain)?.let { match.baseDomain(it) }
+                ?: appLabel?.takeIf { it.isNotBlank() }
+                ?: packageName ?: "Saved login"
+            createVaultItem(
+                VaultItemIn(name = name, item_type = "login", username = user, password = password, uris = listOfNotNull(uri))
+            )
+            "Saved $name to Vault Hub"
+        }
+    }
+
+    /** Remember a picked login for this site/app next time (adds the URI). */
+    suspend fun linkAutofillUri(loginId: String, uri: String) {
+        val item = api.getVaultItem(loginId)
+        if (uri in item.uris) return
+        updateVaultItem(loginId, VaultItemUpdate(uris = item.uris + uri))
     }
     suspend fun createVaultItem(body: VaultItemIn): VaultItemOut {
         val item = api.createVaultItem(body)
@@ -784,6 +834,9 @@ class HealthVaultRepository(
         // 3. Refresh reminders
         val reminders = api.listReminders()
         db.reminderDao().upsertAll(reminders.map { it.toEntity() })
+
+        // Keep autofill logins fresh even if the Passwords screen isn't opened.
+        refreshAutofillCache()
 
         runCatching {
             api.listLoginChallenges().firstOrNull()?.let {

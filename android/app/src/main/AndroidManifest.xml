@@ -86,6 +86,15 @@
                 android:resource="@xml/status_widget_info" />
         </receiver>
 
+        <activity
+            android:name=".autofill.AutofillAuthActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HealthVault.Autofill"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".autofill.VaultAutofillService"
             android:exported="true"

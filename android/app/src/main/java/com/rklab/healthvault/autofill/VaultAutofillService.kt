@@ -1,106 +1,270 @@
 package com.rklab.healthvault.autofill
 
-import android.app.assist.AssistStructure
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.CancellationSignal
 import android.service.autofill.AutofillService
 import android.service.autofill.Dataset
 import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
+import android.service.autofill.InlinePresentation
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
+import android.widget.Toast
+import android.widget.inline.InlinePresentationSpec
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.v1.InlineSuggestionUi
+import com.rklab.healthvault.HealthVaultApp
+import com.rklab.healthvault.MainActivity
+import com.rklab.healthvault.R
+import com.rklab.healthvault.data.AutofillLogin
 import com.rklab.healthvault.data.VaultAutofillStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.SecureRandom
 
+/**
+ * Vault Hub as the system autofill service.
+ *
+ * - Suggestions show only the login name and username. Choosing one opens
+ *   [AutofillAuthActivity] (fingerprint / screen lock / app PIN) and only then
+ *   is the password handed to the other app.
+ * - Only logins for the same site (base domain) or app are suggested; anything
+ *   else is behind "Search Vault Hub", also locked.
+ * - After a sign-in Android offers "Save to Vault Hub"; a new password for a
+ *   known login updates it instead of duplicating it.
+ * - Sign-up / change-password forms also get a generated strong password.
+ * - On Android 11+ suggestions also appear inline in the keyboard.
+ */
+// Dataset.Builder(RemoteViews) / setValue / setInlinePresentation are deprecated on
+// API 33 but are the only way to support Android 8–12 (minSdk 26).
+@Suppress("DEPRECATION")
 class VaultAutofillService : AutofillService() {
 
-    override fun onFillRequest(
-        request: FillRequest,
-        cancellationSignal: CancellationSignal,
-        callback: FillCallback
-    ) {
+    override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure
         if (structure == null) {
             callback.onSuccess(null)
             return
         }
-        val parsed = parse(structure)
-        if (parsed.usernameId == null && parsed.passwordId == null) {
+        val fields = AutofillFields.parse(structure)
+        if (fields.isEmpty || fields.packageName == packageName) {
             callback.onSuccess(null)
             return
         }
+        val loggedIn = runCatching { (application as HealthVaultApp).repository.isLoggedIn }.getOrDefault(false)
+        if (!loggedIn) {
+            callback.onSuccess(null)
+            return
+        }
+
         val logins = VaultAutofillStore.load(this)
-        val matches = logins.filter {
-            VaultAutofillStore.matches(it, parsed.webDomain, parsed.packageName)
-        }.ifEmpty { logins.take(8) }
-        if (matches.isEmpty()) {
-            callback.onSuccess(null)
-            return
-        }
+        val matches = logins.filter { VaultAutofillStore.matches(it, fields.webDomain, fields.packageName) }
+            .sortedBy { it.name.lowercase() }
+            .take(MAX_MATCHES)
+        val inline = inlineSpecs(request)
+        var inlineIndex = 0
+        fun nextInline(title: String, subtitle: String?): InlinePresentation? =
+            inline?.let { (specs, max) ->
+                if (inlineIndex >= max || specs.isEmpty()) return@let null
+                val spec = specs[minOf(inlineIndex, specs.size - 1)]
+                inlineIndex++
+                inlinePresentation(spec, title, subtitle)
+            }
+
         val response = FillResponse.Builder()
-        for (login in matches) {
-            val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
-                setTextViewText(android.R.id.text1, "${login.name} · ${login.username ?: ""}")
-            }
-            val dataset = Dataset.Builder(presentation)
-            parsed.usernameId?.let {
-                dataset.setValue(it, AutofillValue.forText(login.username.orEmpty()), presentation)
-            }
-            parsed.passwordId?.let {
-                dataset.setValue(it, AutofillValue.forText(login.password.orEmpty()), presentation)
-            }
+        var datasets = 0
+
+        if (fields.newPassword && fields.passwordId != null) {
+            val generated = generatePassword()
+            val dataset = Dataset.Builder(row("Use strong password", "Generated by Vault Hub · saved after sign-up"))
+            fields.passwordId.let { dataset.setValue(it, AutofillValue.forText(generated)) }
+            nextInline("Strong password", "Vault Hub")?.let { if (Build.VERSION.SDK_INT >= 30) dataset.setInlinePresentation(it) }
             response.addDataset(dataset.build())
+            datasets++
         }
-        callback.onSuccess(response.build())
+
+        for (login in matches) {
+            val presentation = row(login.name, login.username?.takeIf { it.isNotBlank() } ?: "No username")
+            val dataset = Dataset.Builder(presentation)
+            // Values stay empty until the user unlocks in AutofillAuthActivity.
+            fields.ids.forEach { dataset.setValue(it, null) }
+            dataset.setAuthentication(authIntent(MODE_FILL, fields, login.id).intentSender)
+            nextInline(login.name, login.username)?.let { if (Build.VERSION.SDK_INT >= 30) dataset.setInlinePresentation(it) }
+            response.addDataset(dataset.build())
+            datasets++
+        }
+
+        val searchLabel = if (matches.isEmpty()) "Search Vault Hub" else "Other login…"
+        val search = Dataset.Builder(row(searchLabel, describeTarget(fields)))
+        fields.ids.forEach { search.setValue(it, null) }
+        search.setAuthentication(authIntent(MODE_PICK, fields, null).intentSender)
+        nextInline(searchLabel, "Vault Hub")?.let { if (Build.VERSION.SDK_INT >= 30) search.setInlinePresentation(it) }
+        response.addDataset(search.build())
+        datasets++
+
+        fields.passwordId?.let { pwd ->
+            var type = SaveInfo.SAVE_DATA_TYPE_PASSWORD
+            if (fields.usernameId != null) type = type or SaveInfo.SAVE_DATA_TYPE_USERNAME
+            val save = SaveInfo.Builder(type, arrayOf(pwd))
+                .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+            fields.usernameId?.let { save.setOptionalIds(arrayOf(it)) }
+            response.setSaveInfo(save.build())
+        }
+
+        callback.onSuccess(if (datasets > 0) response.build() else null)
     }
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        callback.onSuccess()
-    }
-
-    private data class Parsed(
-        val usernameId: AutofillId?,
-        val passwordId: AutofillId?,
-        val webDomain: String?,
-        val packageName: String?
-    )
-
-    private fun parse(structure: AssistStructure): Parsed {
-        var username: AutofillId? = null
-        var password: AutofillId? = null
+        var username: String? = null
+        var password: String? = null
         var webDomain: String? = null
-        val pkg = structure.activityComponent?.packageName
-        for (i in 0 until structure.windowNodeCount) {
-            val root = structure.getWindowNodeAt(i).rootViewNode
-            walk(root) { node ->
-                if (webDomain == null && !node.webDomain.isNullOrBlank()) {
-                    webDomain = node.webDomain
-                }
-                val hints = (node.autofillHints?.toList().orEmpty() + listOfNotNull(node.htmlInfo?.tag))
-                    .joinToString(" ").lowercase()
-                val id = (node.idEntry ?: "").lowercase()
-                val hint = (node.hint ?: "").lowercase()
-                val blob = "$hints $id $hint"
-                when {
-                    username == null && (
-                        blob.contains("username") || blob.contains("email") ||
-                            blob.contains("login") || hints.contains("username") ||
-                            hints.contains("email")
-                        ) && !blob.contains("password") -> username = node.autofillId
-                    password == null && (
-                        blob.contains("password") || hints.contains("password") ||
-                            node.inputType and 0x00000080 != 0
-                        ) -> password = node.autofillId
+        var pkg: String? = null
+        // Newest screen first; a two-step login keeps the username on an earlier screen.
+        for (ctx in request.fillContexts.reversed()) {
+            val structure = ctx.structure
+            val f = AutofillFields.parse(structure)
+            if (password == null) password = AutofillFields.valueOf(structure, f.passwordId)
+            if (username == null) username = AutofillFields.valueOf(structure, f.usernameId)
+            if (webDomain == null) webDomain = f.webDomain
+            if (pkg == null) pkg = f.packageName
+        }
+        val pass = password
+        if (pass.isNullOrEmpty()) {
+            callback.onSuccess()
+            return
+        }
+        val repository = (application as HealthVaultApp).repository
+        if (!repository.isLoggedIn) {
+            callback.onFailure("Sign in to Vault Hub to save passwords")
+            return
+        }
+        callback.onSuccess()
+        val label = pkg?.let { appLabel(this, it) }
+        val appContext = applicationContext
+        saveScope.launch {
+            val message = runCatching {
+                repository.saveAutofillLogin(webDomain, pkg, label, username, pass)
+            }.getOrElse { e ->
+                if (e is retrofit2.HttpException && e.code() == 423) {
+                    "Passwords are locked. Open Vault Hub, unlock, then save again."
+                } else {
+                    "Couldn't save to Vault Hub: ${e.message ?: "network error"}"
                 }
             }
+            withContext(Dispatchers.Main) { Toast.makeText(appContext, message, Toast.LENGTH_LONG).show() }
         }
-        return Parsed(username, password, webDomain, pkg)
     }
 
-    private fun walk(node: AssistStructure.ViewNode, visit: (AssistStructure.ViewNode) -> Unit) {
-        visit(node)
-        for (i in 0 until node.childCount) walk(node.getChildAt(i), visit)
+    // ---------- presentation ----------
+
+    private fun row(title: String, subtitle: String?): RemoteViews =
+        RemoteViews(packageName, R.layout.autofill_item).apply {
+            setTextViewText(R.id.autofill_title, title)
+            setTextViewText(R.id.autofill_subtitle, subtitle.orEmpty())
+        }
+
+    private fun describeTarget(fields: LoginFields): String =
+        AutofillMatch.hostOf(fields.webDomain)
+            ?: fields.packageName?.let { appLabel(this, it) ?: it }
+            ?: "this app"
+
+    private fun authIntent(mode: String, fields: LoginFields, loginId: String?): PendingIntent {
+        val intent = Intent(this, AutofillAuthActivity::class.java).apply {
+            putExtra(EXTRA_MODE, mode)
+            putExtra(EXTRA_LOGIN_ID, loginId)
+            putExtra(EXTRA_USERNAME_ID, fields.usernameId)
+            putExtra(EXTRA_PASSWORD_ID, fields.passwordId)
+            putExtra(EXTRA_WEB_DOMAIN, fields.webDomain)
+            putExtra(EXTRA_PACKAGE, fields.packageName)
+        }
+        // The system adds the assist structure to this intent, so it must be mutable.
+        val flags = PendingIntent.FLAG_CANCEL_CURRENT or
+            (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        return PendingIntent.getActivity(this, nextRequestCode(), intent, flags)
+    }
+
+    /** (specs, max count) when the keyboard can show inline suggestions. */
+    private fun inlineSpecs(request: FillRequest): Pair<List<InlinePresentationSpec>, Int>? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val req = request.inlineSuggestionsRequest ?: return null
+        val specs = req.inlinePresentationSpecs
+        if (specs.isEmpty() || req.maxSuggestionCount <= 0) return null
+        return specs to req.maxSuggestionCount
+    }
+
+    @SuppressLint("RestrictedApi")
+    private fun inlinePresentation(spec: InlinePresentationSpec, title: String, subtitle: String?): InlinePresentation? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        if (!UiVersions.getVersions(spec.style).contains(UiVersions.INLINE_UI_VERSION_1)) return null
+        val attribution = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val content = InlineSuggestionUi.newContentBuilder(attribution)
+            .setTitle(title)
+            .setStartIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+            .setContentDescription("$title, Vault Hub")
+        subtitle?.takeIf { it.isNotBlank() }?.let { content.setSubtitle(it) }
+        return InlinePresentation(content.build().slice, spec, false)
+    }
+
+    companion object {
+        const val EXTRA_MODE = "vh_mode"
+        const val EXTRA_LOGIN_ID = "vh_login_id"
+        const val EXTRA_USERNAME_ID = "vh_username_id"
+        const val EXTRA_PASSWORD_ID = "vh_password_id"
+        const val EXTRA_WEB_DOMAIN = "vh_web_domain"
+        const val EXTRA_PACKAGE = "vh_package"
+        const val MODE_FILL = "fill"
+        const val MODE_PICK = "pick"
+
+        private const val MAX_MATCHES = 6
+        private var requestCode = 1000
+        private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        @Synchronized
+        private fun nextRequestCode(): Int = ++requestCode
+
+        fun appLabel(context: Context, pkg: String): String? = runCatching {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        }.getOrNull()
+
+        fun generatePassword(length: Int = 20): String {
+            val lower = "abcdefghijkmnopqrstuvwxyz"
+            val upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+            val digits = "23456789"
+            val symbols = "!@#$%^&*-_=+?"
+            val all = lower + upper + digits + symbols
+            val rnd = SecureRandom()
+            val chars = mutableListOf(
+                lower[rnd.nextInt(lower.length)], upper[rnd.nextInt(upper.length)],
+                digits[rnd.nextInt(digits.length)], symbols[rnd.nextInt(symbols.length)],
+            )
+            while (chars.size < length) chars += all[rnd.nextInt(all.length)]
+            chars.shuffle(rnd)
+            return chars.joinToString("")
+        }
+
+        /** The values to put in the form for [login]. */
+        fun filledDataset(login: AutofillLogin, usernameId: AutofillId?, passwordId: AutofillId?): Dataset {
+            val b = Dataset.Builder()
+            usernameId?.let { b.setValue(it, AutofillValue.forText(login.username.orEmpty())) }
+            passwordId?.let { b.setValue(it, AutofillValue.forText(login.password.orEmpty())) }
+            return b.build()
+        }
     }
 }

@@ -128,6 +128,8 @@ dependencies {
 
     // Biometric authentication
     implementation("androidx.biometric:biometric:1.2.0-alpha05")
+    // Inline (keyboard) autofill suggestions on Android 11+.
+    implementation("androidx.autofill:autofill:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

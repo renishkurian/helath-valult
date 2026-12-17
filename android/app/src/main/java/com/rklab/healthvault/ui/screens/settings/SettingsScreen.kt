@@ -363,12 +363,7 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            SettingsAction(Icons.Outlined.Widgets, "Set as Android autofill service") {
-                val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
-                    data = android.net.Uri.parse("package:${context.packageName}")
-                }
-                runCatching { context.startActivity(intent) }
-            }
+            AutofillStatusCard()
             Spacer(Modifier.height(8.dp))
             SettingsAction(Icons.Outlined.Widgets, "Switch module", onClick = onOpenModules)
         }
@@ -727,4 +722,48 @@ private fun formatBytes(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     if (bytes < 1024 * 1024) return "${bytes / 1024} KB"
     return "%.1f MB".format(bytes / 1048576.0)
+}
+
+/** Password autofill: on/off state, how to turn it on, and what it does. */
+@Composable
+private fun AutofillStatusCard() {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    fun isOn(): Boolean = runCatching {
+        context.getSystemService(android.view.autofill.AutofillManager::class.java)
+            ?.hasEnabledAutofillServices() == true
+    }.getOrDefault(false)
+    var enabled by remember { mutableStateOf(isOn()) }
+    // Re-check when returning from Android's autofill settings.
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = isOn()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            if (enabled) "Password autofill: ON" else "Password autofill: OFF",
+            color = if (enabled) Sage else StampRed,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Fill logins in apps and browsers after fingerprint or screen lock, save new " +
+                "sign-ins, and copy 2FA codes. In Chrome also turn on Settings → Autofill services → " +
+                "\"Autofill using another service\".",
+            color = InkSoft,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingsAction(Icons.Outlined.Widgets, if (enabled) "Change autofill service" else "Turn on Vault Hub autofill") {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
+                data = android.net.Uri.parse("package:${context.packageName}")
+            }
+            runCatching { context.startActivity(intent) }.onFailure {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
+            }
+        }
+    }
 }

@@ -12,7 +12,8 @@ data class AutofillLogin(
     val name: String,
     val username: String?,
     val password: String?,
-    val uris: List<String>
+    val uris: List<String>,
+    val totp_secret: String? = null
 )
 
 object VaultAutofillStore {
@@ -30,7 +31,7 @@ object VaultAutofillStore {
 
     fun save(context: Context, items: List<VaultItemOut>) {
         val logins = items.filter { it.item_type == "login" && it.deleted_at == null }.map {
-            AutofillLogin(it.id, it.name, it.username, it.password, it.uris)
+            AutofillLogin(it.id, it.name, it.username, it.password, it.uris, it.totp_secret)
         }
         prefs(context).edit().putString(KEY, gson.toJson(logins)).apply()
     }
@@ -45,11 +46,9 @@ object VaultAutofillStore {
         prefs(context).edit().remove(KEY).apply()
     }
 
-    fun matches(login: AutofillLogin, webDomain: String?, packageName: String?): Boolean {
-        val hay = (login.uris + login.name).joinToString(" ").lowercase()
-        val domain = webDomain?.lowercase()?.removePrefix("www.")
-        if (!domain.isNullOrBlank() && hay.contains(domain)) return true
-        val pkg = packageName?.lowercase()
-        return !pkg.isNullOrBlank() && hay.contains(pkg)
-    }
+    fun find(context: Context, id: String): AutofillLogin? = load(context).firstOrNull { it.id == id }
+
+    /** Strict site/app match; see [com.rklab.healthvault.autofill.AutofillMatch]. */
+    fun matches(login: AutofillLogin, webDomain: String?, packageName: String?): Boolean =
+        com.rklab.healthvault.autofill.AutofillMatch.matches(login.uris, webDomain, packageName)
 }
