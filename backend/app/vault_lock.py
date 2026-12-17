@@ -293,6 +293,13 @@ def gate_admin_request(request: Request, user: models.User) -> RedirectResponse 
     return unlock_redirect(module, path + (("?" + request.url.query) if request.url.query else ""))
 
 
+def api_unlock_tokens(request: Request) -> list[str]:
+    """Tokens from X-Vault-Unlock. Clients may send several, comma-separated,
+    e.g. a module unlock plus an item unlock for a locked item in a locked vault."""
+    raw = request.headers.get("X-Vault-Unlock") or ""
+    return [t.strip() for t in raw.split(",") if t.strip()]
+
+
 def require_api_unlock(
     request: Request,
     user: models.User,
@@ -303,8 +310,7 @@ def require_api_unlock(
     key = normalize_module(module)
     if not key or not is_locked(user, key):
         return
-    token = request.headers.get("X-Vault-Unlock") or request.headers.get("x-vault-unlock")
-    if verify_unlock_token(token, user.id, key):
+    if any(verify_unlock_token(t, user.id, key) for t in api_unlock_tokens(request)):
         return
     raise HTTPException(
         status_code=423,
@@ -318,27 +324,32 @@ def require_api_unlock(
     )
 
 
-def issue_api_email_otp(db: Session, user: models.User, module: str) -> bool:
-    key = normalize_module(module)
-    if not key or not mailer.mail_ready(db):
+def _otp_slot_for_item(kind: str, item_id: str) -> str:
+    """Short, fixed-width OTP slot for a per-item lock (fits VaultLockEmailOtp.module)."""
+    digest = hashlib.sha256(f"{kind}:{item_id}".encode("utf-8")).hexdigest()[:30]
+    return f"i:{digest}"
+
+
+def _issue_slot_otp(db: Session, user: models.User, slot: str, label: str) -> bool:
+    if not mailer.mail_ready(db):
         return False
     code = f"{secrets.randbelow(1_000_000):06d}"
     db.query(models.VaultLockEmailOtp).filter(
         models.VaultLockEmailOtp.user_id == user.id,
-        models.VaultLockEmailOtp.module == key,
+        models.VaultLockEmailOtp.module == slot,
     ).delete(synchronize_session=False)
     db.add(models.VaultLockEmailOtp(
         user_id=user.id,
-        module=key,
+        module=slot,
         code_hash=_hash_otp(code),
         expires_at=datetime.utcnow() + timedelta(minutes=EMAIL_OTP_MINUTES),
     ))
     db.commit()
     ok = mailer.send_email(
         user.email,
-        f"Vault unlock code — {LOCK_LABELS[key]}",
+        f"Vault unlock code — {label}",
         (
-            f"Your one-time code to unlock {LOCK_LABELS[key]} is:\n\n"
+            f"Your one-time code to unlock {label} is:\n\n"
             f"  {code}\n\n"
             f"It expires in {EMAIL_OTP_MINUTES} minutes. "
             f"If you did not request this, ignore this email.\n"
@@ -348,21 +359,18 @@ def issue_api_email_otp(db: Session, user: models.User, module: str) -> bool:
     if not ok:
         db.query(models.VaultLockEmailOtp).filter(
             models.VaultLockEmailOtp.user_id == user.id,
-            models.VaultLockEmailOtp.module == key,
+            models.VaultLockEmailOtp.module == slot,
         ).delete(synchronize_session=False)
         db.commit()
     return ok
 
 
-def verify_api_email_otp(db: Session, user: models.User, module: str, code: str) -> bool:
-    key = normalize_module(module)
-    if not key:
-        return False
+def _verify_slot_otp(db: Session, user: models.User, slot: str, code: str) -> bool:
     row = (
         db.query(models.VaultLockEmailOtp)
         .filter(
             models.VaultLockEmailOtp.user_id == user.id,
-            models.VaultLockEmailOtp.module == key,
+            models.VaultLockEmailOtp.module == slot,
         )
         .order_by(models.VaultLockEmailOtp.created_at.desc())
         .first()
@@ -374,6 +382,34 @@ def verify_api_email_otp(db: Session, user: models.User, module: str, code: str)
     db.delete(row)
     db.commit()
     return True
+
+
+def issue_api_email_otp(db: Session, user: models.User, module: str) -> bool:
+    key = normalize_module(module)
+    if not key:
+        return False
+    return _issue_slot_otp(db, user, key, LOCK_LABELS[key])
+
+
+def verify_api_email_otp(db: Session, user: models.User, module: str, code: str) -> bool:
+    key = normalize_module(module)
+    if not key:
+        return False
+    return _verify_slot_otp(db, user, key, code)
+
+
+def issue_api_item_email_otp(db: Session, user: models.User, kind: str, item) -> bool:
+    key = normalize_item_kind(kind)
+    if not key or item is None:
+        return False
+    return _issue_slot_otp(db, user, _otp_slot_for_item(key, item.id), item_title(item, key))
+
+
+def verify_api_item_email_otp(db: Session, user: models.User, kind: str, item_id: str, code: str) -> bool:
+    key = normalize_item_kind(kind)
+    if not key or not item_id:
+        return False
+    return _verify_slot_otp(db, user, _otp_slot_for_item(key, item_id), code)
 
 
 def verify_api_unlock_code(
@@ -608,8 +644,7 @@ def require_api_item_unlock(
             return
     except Exception:
         pass
-    token = request.headers.get("X-Vault-Unlock") or request.headers.get("x-vault-unlock")
-    if verify_item_unlock_token(token, user.id, key, item.id):
+    if any(verify_item_unlock_token(t, user.id, key, item.id) for t in api_unlock_tokens(request)):
         return
     raise HTTPException(
         status_code=423,

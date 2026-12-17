@@ -29,6 +29,7 @@ DEFAULT_MODULE_KEYS: tuple[str, ...] = (
     "secrets",
     "automation",
     "notifications",
+    "todo",
 )
 
 MODULE_LABELS: dict[str, str] = {
@@ -45,6 +46,7 @@ MODULE_LABELS: dict[str, str] = {
     "secrets": "Secret Share",
     "automation": "Automation Audit",
     "notifications": "Reminders & Alerts",
+    "todo": "To Do",
 }
 
 # Admin HTML path prefix → module key (longest prefixes first).
@@ -78,6 +80,7 @@ API_PREFIX_MODULES: tuple[tuple[str, str], ...] = (
     ("/vault", "passwords"),
     ("/ai", "ai"),
     ("/family", "family"),
+    ("/todo", "todo"),
     # Health module surfaces (people, documents, …) share "health"
     ("/people", "health"),
     ("/cards", "health"),

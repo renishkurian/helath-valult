@@ -53,6 +53,9 @@ import com.rklab.healthvault.ui.screens.tracker.ShopDetailScreen
 import com.rklab.healthvault.ui.screens.tracker.ShopFriendsScreen
 import com.rklab.healthvault.ui.screens.tracker.ShopListScreen
 import com.rklab.healthvault.ui.screens.tracker.ShopTrashScreen
+import com.rklab.healthvault.ui.screens.todo.TodoScreen
+import com.rklab.healthvault.ui.screens.trash.ModuleTrashScreen
+import com.rklab.healthvault.ui.screens.trash.TrashKind
 import com.rklab.healthvault.ui.screens.urls.*
 import com.rklab.healthvault.ui.screens.passwords.*
 import com.rklab.healthvault.ui.screens.shell.ModulePickerScreen
@@ -123,6 +126,9 @@ private object Routes {
     const val TRACKER_CATALOG = "tracker_catalog"
     const val TRACKER_TRASH = "tracker_trash"
     const val TRACKER_LIST = "tracker_list/{listId}"
+    const val TODO = "todo"
+    const val MODULE_TRASH = "module_trash/{kind}"
+    fun moduleTrash(kind: TrashKind) = "module_trash/${kind.route}"
 
     fun lockerAdd(type: String? = null, scan: Boolean = false, folder: String? = null, person: String? = null) =
         "locker_add?type=${type ?: ""}&scan=${if (scan) "1" else "0"}&folder=${folder ?: ""}&person=${person ?: ""}"
@@ -487,7 +493,8 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     onOpenAuditLog = { navController.navigate(Routes.AUDIT) },
                     onOpenShareHistory = { navController.navigate(Routes.SHARES) },
                     onOpenModules = { navController.navigate(Routes.MODULES) { popUpTo(Routes.MODULES) { inclusive = false } } },
-                    onScanQr = { navController.navigate(Routes.QR_SCAN) }
+                    onScanQr = { navController.navigate(Routes.QR_SCAN) },
+                    onOpenHealthTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DOCUMENTS)) }
                 )
             }
 
@@ -567,6 +574,12 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                             launchSingleTop = true
                         }
                     },
+                    onTodo = {
+                        navController.navigate(Routes.TODO) {
+                            popUpTo(Routes.MODULES) { inclusive = false; saveState = true }
+                            launchSingleTop = true
+                        }
+                    },
                     onSettings = { navController.navigate(Routes.SETTINGS) },
                     onScanQr = { navController.navigate(Routes.QR_SCAN) },
                     onVaultHealth = {
@@ -619,6 +632,7 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.LOCKER) {
                 LockerListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.LOCKER)) },
                     onOpenItem = { navController.navigate(Routes.lockerItem(it)) },
                     onAdd = { type, folder, person -> navController.navigate(Routes.lockerAdd(type, folder = folder, person = person)) },
                     onScan = { type, folder, person -> navController.navigate(Routes.lockerAdd(type, scan = true, folder = folder, person = person)) },
@@ -628,6 +642,7 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.LOCKER_EXPIRING) {
                 LockerListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.LOCKER)) },
                     onOpenItem = { navController.navigate(Routes.lockerItem(it)) },
                     onAdd = { type, folder, person -> navController.navigate(Routes.lockerAdd(type, folder = folder, person = person)) },
                     onScan = { type, folder, person -> navController.navigate(Routes.lockerAdd(type, scan = true, folder = folder, person = person)) },
@@ -672,6 +687,7 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.DIARY) {
                 DiaryListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DIARY)) },
                     onOpenEntry = { navController.navigate(Routes.diaryEntry(it)) },
                     onAdd = { navController.navigate(Routes.DIARY_ADD) },
                     onOpenModules = { navController.navigate(Routes.MODULES) }
@@ -680,6 +696,7 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.DIARY_PINNED) {
                 DiaryListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DIARY)) },
                     onOpenEntry = { navController.navigate(Routes.diaryEntry(it)) },
                     onAdd = { navController.navigate(Routes.DIARY_ADD) },
                     onOpenModules = { navController.navigate(Routes.MODULES) },
@@ -703,9 +720,26 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     onBack = { navController.popBackStack() }
                 )
             }
+            composable(
+                Routes.MODULE_TRASH,
+                arguments = listOf(navArgument("kind") { type = NavType.StringType })
+            ) { entry ->
+                ModuleTrashScreen(
+                    repository = repository,
+                    kind = TrashKind.from(entry.arguments?.getString("kind")),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.TODO) {
+                TodoScreen(
+                    repository = repository,
+                    onOpenModules = { navController.navigate(Routes.MODULES) }
+                )
+            }
             composable(Routes.URLS) {
                 UrlListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.URLS)) },
                     onOpenItem = { navController.navigate(Routes.urlsItem(it)) },
                     onAdd = { navController.navigate(Routes.urlsAdd(it)) },
                     onOpenModules = { navController.navigate(Routes.MODULES) }
@@ -714,6 +748,7 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.URLS_FAVORITES) {
                 UrlListScreen(
                     repository = repository,
+                    onOpenTrash = { navController.navigate(Routes.moduleTrash(TrashKind.URLS)) },
                     onOpenItem = { navController.navigate(Routes.urlsItem(it)) },
                     onAdd = { navController.navigate(Routes.urlsAdd(it)) },
                     onOpenModules = { navController.navigate(Routes.MODULES) },

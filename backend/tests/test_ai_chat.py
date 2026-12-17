@@ -226,12 +226,13 @@ def test_highest_purchase_uses_ledger_payee_not_category():
         db.add(models.FinanceTransaction(
             user_id=uid, account_id=acc.id, category_id=cat.id,
             txn_type="expense", amount=Decimal("209.00"),
-            txn_date="2026-08-15", payee="Home Purchase",
+            # The answer covers the current month; keep the rows inside it.
+            txn_date=datetime.utcnow().strftime("%Y-%m-01"), payee="Home Purchase",
         ))
         db.add(models.FinanceTransaction(
             user_id=uid, account_id=acc.id, category_id=cat.id,
             txn_type="expense", amount=Decimal("88.00"),
-            txn_date="2026-08-16", payee="HDFC Bank",
+            txn_date=datetime.utcnow().strftime("%Y-%m-02"), payee="HDFC Bank",
         ))
         db.commit()
         out = ask(db, user, q)

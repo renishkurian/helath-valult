@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,7 +41,8 @@ fun DiaryListScreen(
     onOpenEntry: (String) -> Unit,
     onAdd: () -> Unit,
     onOpenModules: () -> Unit,
-    pinnedOnly: Boolean = false
+    pinnedOnly: Boolean = false,
+    onOpenTrash: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -123,8 +125,13 @@ fun DiaryListScreen(
                     Text("Digital Diary", color = HubText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(if (pinnedOnly) "Pinned notes" else "Your journal", color = HubTextDim, style = MaterialTheme.typography.bodySmall)
                 }
-                IconButton(onClick = onOpenModules) {
-                    Icon(Icons.Filled.Apps, contentDescription = "Modules", tint = HubText)
+                Row {
+                    IconButton(onClick = onOpenTrash) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Trash", tint = HubTextDim)
+                    }
+                    IconButton(onClick = onOpenModules) {
+                        Icon(Icons.Filled.Apps, contentDescription = "Modules", tint = HubText)
+                    }
                 }
             }
             OutlinedTextField(

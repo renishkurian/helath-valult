@@ -34,9 +34,12 @@ object RetrofitClient {
         Boolean::class.javaPrimitiveType?.let { gsonBuilder.registerTypeAdapter(it, FlexibleBooleanAdapter) }
         val gson = gsonBuilder.create()
 
+        VaultUnlockCenter.init(tokenManager, serverConfig)
+
         val client = OkHttpClient.Builder()
             .addInterceptor(DynamicBaseUrlInterceptor(serverConfig))
             .addInterceptor(AuthInterceptor(tokenManager))
+            .addInterceptor(VaultUnlockInterceptor())
             .authenticator(TokenRefreshAuthenticator(tokenManager, serverConfig))
             .addInterceptor(logging)
             .connectTimeout(20, TimeUnit.SECONDS)

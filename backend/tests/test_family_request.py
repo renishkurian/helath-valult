@@ -226,6 +226,12 @@ def test_invite_existing_standalone_account_flow():
     assert deepthi.vault_owner_id == deepthi.id
     assert deepthi.pending_vault_owner_id == owner.id
 
+    # The pending request names the inviter, not Deepthi's own (unchanged) vault.
+    resp = client.get("/family/request", headers=deepthi_headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "pending"
+    assert resp.json()["manager_id"] == owner.id
+
     # While pending, Deepthi must still see her own pre-existing document.
     resp = client.get("/documents", headers=deepthi_headers)
     assert resp.status_code == 200, resp.text

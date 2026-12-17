@@ -18,7 +18,7 @@ from app.database import get_db
 from app.deps import require_enabled_module, get_current_user, require_owner, vault_id
 from app.extract import enhance_scan
 from app.grocery import (
-    CATALOG_CATEGORIES, VALID_SCOPES, _fold, catalog_payload, format_item_name,
+    CATALOG_CATEGORIES, QUICK_ADD, VALID_SCOPES, _fold, catalog_payload, format_item_name,
     grouped_quick_add, money, PARSER_TO_FINANCE, recognize, seed_dictionary, suggest,
 )
 

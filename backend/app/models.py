@@ -257,7 +257,9 @@ class Document(Base):
     deleted_at = Column(DateTime, nullable=True, index=True)
 
     person = relationship("Person", back_populates="documents")
-    files = relationship("DocumentFile", back_populates="document", cascade="all, delete-orphan", order_by="DocumentFile.created_at")
+    # selectin: list endpoints serialise files for every row; load them in one
+    # batched IN query per page instead of one query per document.
+    files = relationship("DocumentFile", back_populates="document", cascade="all, delete-orphan", order_by="DocumentFile.created_at", lazy="selectin")
 
 
 class DocumentFile(Base):
@@ -1119,7 +1121,7 @@ class LockerItem(Base):
     folder = relationship("LockerFolder", back_populates="items")
     files = relationship(
         "LockerFile", back_populates="item", cascade="all, delete-orphan",
-        order_by="LockerFile.created_at",
+        order_by="LockerFile.created_at", lazy="selectin",
     )
 
 
@@ -1173,7 +1175,7 @@ class DiaryEntry(Base):
     category = relationship("DiaryCategory", back_populates="entries")
     images = relationship(
         "DiaryImage", back_populates="entry", cascade="all, delete-orphan",
-        order_by="DiaryImage.created_at",
+        order_by="DiaryImage.created_at", lazy="selectin",
     )
 
 
@@ -1249,7 +1251,7 @@ class UrlItem(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     category = relationship("UrlCategory", back_populates="items")
-    tags = relationship("UrlTag", secondary=url_item_tags, back_populates="items")
+    tags = relationship("UrlTag", secondary=url_item_tags, back_populates="items", lazy="selectin")
     shares = relationship("UrlShare", back_populates="item", cascade="all, delete-orphan")
 
 
@@ -1579,4 +1581,27 @@ class UserApiToken(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
     user = relationship("User", foreign_keys=[user_id])
+
+
+# ---------- To Do ----------
+
+class TodoStatus(str, enum.Enum):
+    pending = "pending"
+    ready_for_qa = "ready_for_qa"
+    done = "done"
+
+
+class TodoTask(Base):
+    """A work item with an optional QA-ready flag and a mandatory final ETA."""
+    __tablename__ = "todo_tasks"
+    id = Column(String(32), primary_key=True, default=gen_id)
+    user_id = Column(String(32), ForeignKey("users.id"), nullable=False, index=True)
+    description = Column(Text, nullable=False)
+    status = Column(String(20), default=TodoStatus.pending.value, nullable=False, index=True)
+    ready_for_qa = Column(Boolean, default=False, nullable=False)
+    final_eta = Column(String(20), nullable=False)  # ISO date string, mandatory
+    notes = Column(Text, nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -89,6 +89,7 @@ class HealthVaultRepository(
 
     fun logout() {
         tokenManager.clear()
+        com.rklab.healthvault.data.remote.VaultUnlockCenter.clear()
         // Wipe the local cache so a new user doesn't see the previous user's data.
         CoroutineScope(Dispatchers.IO).launch {
             db.personDao().deleteAll()
@@ -964,4 +965,42 @@ class HealthVaultRepository(
     suspend fun shopInbox() = api.shopInbox()
     suspend fun acceptShopSend(id: String) = api.acceptShopSend(id)
     suspend fun rejectShopSend(id: String) { api.rejectShopSend(id) }
+
+    // ---------- To Do ----------
+    suspend fun listTodoTasks(status: String? = null, readyForQa: Boolean? = null) =
+        api.listTodoTasks(status, readyForQa)
+    suspend fun createTodoTask(body: TodoTaskCreate) = api.createTodoTask(body)
+    suspend fun getTodoTask(id: String) = api.getTodoTask(id)
+    suspend fun updateTodoTask(id: String, body: TodoTaskUpdate) = api.updateTodoTask(id, body)
+    suspend fun deleteTodoTask(id: String) { api.deleteTodoTask(id) }
+
+    // ---------- Trash (health documents, diary, locker, links) ----------
+    suspend fun listDocumentTrash() = api.listDocumentTrash()
+    suspend fun emptyDocumentTrash() { api.emptyDocumentTrash().requireOk() }
+    suspend fun restoreDocument(id: String) = api.restoreDocument(id)
+    suspend fun deleteDocumentForever(id: String) { api.deleteDocumentForever(id).requireOk() }
+
+    suspend fun listDiaryTrash() = api.listDiaryTrash()
+    suspend fun emptyDiaryTrash() { api.emptyDiaryTrash().requireOk() }
+    suspend fun restoreDiary(id: String) = api.restoreDiary(id)
+    suspend fun deleteDiaryForever(id: String) { api.deleteDiaryForever(id).requireOk() }
+
+    suspend fun listLockerTrash() = api.listLockerTrash()
+    suspend fun emptyLockerTrash() { api.emptyLockerTrash().requireOk() }
+    suspend fun restoreLocker(id: String) = api.restoreLocker(id)
+    suspend fun deleteLockerForever(id: String) { api.deleteLockerForever(id).requireOk() }
+
+    suspend fun listUrlTrash() = api.listUrlTrash()
+    suspend fun emptyUrlTrash() { api.emptyUrlTrash().requireOk() }
+    suspend fun restoreUrl(id: String) = api.restoreUrl(id)
+    suspend fun deleteUrlForever(id: String) { api.deleteUrlForever(id).requireOk() }
+
+    // ---------- Family invitation ----------
+    suspend fun familyRequest() = api.familyRequest()
+    suspend fun acceptFamilyRequest() { api.acceptFamilyRequest().requireOk() }
+    suspend fun rejectFamilyRequest() { api.rejectFamilyRequest().requireOk() }
+
+    private fun retrofit2.Response<Unit>.requireOk() {
+        if (!isSuccessful) throw retrofit2.HttpException(this)
+    }
 }

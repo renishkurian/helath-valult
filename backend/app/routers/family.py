@@ -124,7 +124,9 @@ def get_family_request(
     current_user: models.User = Depends(get_current_user),
 ):
     """Get current user's family request / invitation status."""
-    vid = vault_id(current_user)
+    # An existing account that is invited keeps its own vault until it accepts;
+    # the inviter is only recorded in pending_vault_owner_id.
+    vid = current_user.pending_vault_owner_id or vault_id(current_user)
     manager = db.query(models.User).filter(models.User.id == vid).first()
     return {
         "status": getattr(current_user, "family_status", "accepted"),

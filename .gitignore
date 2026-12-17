@@ -8,3 +8,7 @@ test_ci.db-shm
 test_ci.db-wal
 backend/smoke_storage/
 *.patch
+
+# Local scratch: holds an API key, never commit
+/test.py
+backend/.venv.broken/

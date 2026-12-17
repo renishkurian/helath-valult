@@ -121,7 +121,8 @@ fun LockerListScreen(
     onAdd: (docType: String?, folderId: String?, personId: String?) -> Unit,
     onScan: (docType: String?, folderId: String?, personId: String?) -> Unit = onAdd,
     onOpenModules: () -> Unit,
-    expiringOnly: Boolean = false
+    expiringOnly: Boolean = false,
+    onOpenTrash: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -228,6 +229,9 @@ fun LockerListScreen(
                         IconButton(onClick = { showNewFolder = true; newFolderName = "" }) {
                             Icon(Icons.Filled.CreateNewFolder, contentDescription = "New folder", tint = VaultTeal)
                         }
+                    }
+                    IconButton(onClick = onOpenTrash) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Trash", tint = InkSoft)
                     }
                     IconButton(onClick = onOpenModules) {
                         Icon(Icons.Filled.Apps, contentDescription = "Modules", tint = InkSoft)

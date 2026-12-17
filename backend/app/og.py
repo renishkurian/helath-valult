@@ -245,7 +245,8 @@ def _preview_fallbacks(url: str, preview: dict) -> dict:
         return preview
     if not preview.get("image"):
         preview["image"] = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
-    if not preview.get("site_name"):
+    site = (preview.get("site_name") or "").strip().lower()
+    if not site or site.removeprefix("www.").removeprefix("m.") in ("youtu.be", "youtube.com"):
         preview["site_name"] = "YouTube"
     title = (preview.get("title") or "").strip().lower()
     generic = title in {"", "youtube", "youtube.com", "- youtube"} or "before you continue" in title

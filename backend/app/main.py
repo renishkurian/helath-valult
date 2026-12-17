@@ -10,7 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.database import engine, SessionLocal
 from app.config import settings
 from app.schema import ensure_schema
-from app.routers import auth, people, cards, documents, reminders, search, share, audit, backup, labs, health, storage, vault, finance, finance_reports, locker, urls, expense_analyser, ai, tracker, diary, family, secrets, automation
+from app.routers import auth, people, cards, documents, reminders, search, share, audit, backup, labs, health, storage, vault, finance, finance_reports, locker, urls, expense_analyser, ai, tracker, diary, family, secrets, automation, todo
 from app.scheduler import lifespan
 from app import admin, admin_sa, models
 from app.templating import setup_templates
@@ -73,6 +73,9 @@ app.add_middleware(
 # Inner module gate, then Session outside it (last add_middleware = outermost).
 app.add_middleware(ModuleAccessMiddleware)
 app.add_middleware(SessionMiddleware, secret_key=settings.JWT_SECRET, session_cookie="healthvault_admin_session")
+# Outermost: compress JSON/HTML bodies; streams, SSE and files pass through.
+from app.compression import JsonGZipMiddleware  # noqa: E402
+app.add_middleware(JsonGZipMiddleware, minimum_size=1024)
 
 app.include_router(auth.router)
 app.include_router(people.router)
@@ -101,6 +104,7 @@ app.include_router(diary.router)
 app.include_router(secrets.router)
 app.include_router(family.router)
 app.include_router(automation.router)
+app.include_router(todo.router)
 app.include_router(admin.router)
 app.include_router(admin_sa.router)
 

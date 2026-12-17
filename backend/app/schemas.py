@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional, List, Dict
 from pydantic import BaseModel, EmailStr, Field
-from app.models import Relation, DocCategory, RepeatRule, AuditAction, UserRole
+from app.models import Relation, DocCategory, RepeatRule, AuditAction, UserRole, TodoStatus
 
 
 # ---------- Auth ----------
@@ -94,6 +94,11 @@ class VaultItemUnlockIn(BaseModel):
     item_id: str
     code: str
     method: str = "auto"
+
+
+class VaultItemUnlockEmailIn(BaseModel):
+    kind: str  # locker | vault | document
+    item_id: str
 
 
 class VaultItemUnlockOut(BaseModel):
@@ -2240,3 +2245,35 @@ class ShopSummaryOut(BaseModel):
     pending_statements: int = 0
     friends: int = 0
     inbox: int = 0
+
+
+# ---------- To Do ----------
+
+class TodoTaskCreate(BaseModel):
+    description: str = Field(min_length=1)
+    final_eta: str  # ISO date, mandatory
+    ready_for_qa: bool = False
+    notes: Optional[str] = None
+
+
+class TodoTaskUpdate(BaseModel):
+    description: Optional[str] = None
+    final_eta: Optional[str] = None
+    ready_for_qa: Optional[bool] = None
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class TodoTaskOut(BaseModel):
+    id: str
+    user_id: str
+    description: str
+    status: str
+    ready_for_qa: bool
+    final_eta: str
+    notes: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True

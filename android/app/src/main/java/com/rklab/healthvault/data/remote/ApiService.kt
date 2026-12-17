@@ -1052,4 +1052,82 @@ interface ApiService {
 
     @DELETE("tracker/passwords/{id}")
     suspend fun deleteShopPdfPassword(@Path("id") id: String): Response<Unit>
+
+    // ---------- To Do ----------
+    @GET("todo")
+    suspend fun listTodoTasks(
+        @Query("status") status: String? = null,
+        @Query("ready_for_qa") readyForQa: Boolean? = null
+    ): List<TodoTaskOut>
+
+    @POST("todo")
+    suspend fun createTodoTask(@Body body: TodoTaskCreate): TodoTaskOut
+
+    @GET("todo/{id}")
+    suspend fun getTodoTask(@Path("id") id: String): TodoTaskOut
+
+    @PATCH("todo/{id}")
+    suspend fun updateTodoTask(@Path("id") id: String, @Body body: TodoTaskUpdate): TodoTaskOut
+
+    @DELETE("todo/{id}")
+    suspend fun deleteTodoTask(@Path("id") id: String): Response<Unit>
+
+    // ---------- Trash (health documents, diary, locker, links) ----------
+    @GET("documents/trash")
+    suspend fun listDocumentTrash(): List<DocumentOut>
+
+    @POST("documents/trash/empty")
+    suspend fun emptyDocumentTrash(): Response<Unit>
+
+    @POST("documents/{id}/restore")
+    suspend fun restoreDocument(@Path("id") id: String): DocumentOut
+
+    @DELETE("documents/{id}/permanent")
+    suspend fun deleteDocumentForever(@Path("id") id: String): Response<Unit>
+
+    @GET("diary/trash")
+    suspend fun listDiaryTrash(): List<DiaryEntryOut>
+
+    @POST("diary/trash/empty")
+    suspend fun emptyDiaryTrash(): Response<Unit>
+
+    @POST("diary/{id}/restore")
+    suspend fun restoreDiary(@Path("id") id: String): DiaryEntryOut
+
+    @DELETE("diary/{id}/permanent")
+    suspend fun deleteDiaryForever(@Path("id") id: String): Response<Unit>
+
+    @GET("locker/trash")
+    suspend fun listLockerTrash(): List<LockerItemOut>
+
+    @POST("locker/trash/empty")
+    suspend fun emptyLockerTrash(): Response<Unit>
+
+    @POST("locker/{id}/restore")
+    suspend fun restoreLocker(@Path("id") id: String): LockerItemOut
+
+    @DELETE("locker/{id}/permanent")
+    suspend fun deleteLockerForever(@Path("id") id: String): Response<Unit>
+
+    @GET("urls/trash")
+    suspend fun listUrlTrash(): List<UrlItemOut>
+
+    @POST("urls/trash/empty")
+    suspend fun emptyUrlTrash(): Response<Unit>
+
+    @POST("urls/{id}/restore")
+    suspend fun restoreUrl(@Path("id") id: String): UrlItemOut
+
+    @DELETE("urls/{id}/permanent")
+    suspend fun deleteUrlForever(@Path("id") id: String): Response<Unit>
+
+    // ---------- Family invitation ----------
+    @GET("family/request")
+    suspend fun familyRequest(): FamilyRequestOut
+
+    @POST("family/request/accept")
+    suspend fun acceptFamilyRequest(): Response<Unit>
+
+    @POST("family/request/reject")
+    suspend fun rejectFamilyRequest(): Response<Unit>
 }

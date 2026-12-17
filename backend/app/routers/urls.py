@@ -341,6 +341,13 @@ def _ensure_named_tag(name: str, db: Session, user: models.User) -> Optional[mod
     return row
 
 
+def _ai_tagging_available(db: Session, user: models.User) -> bool:
+    from app.ai_providers import get_default_bundle
+
+    bundle = get_default_bundle(db, user)
+    return bool(bundle and (bundle.get("api_key") or bundle.get("kind") in ("ollama", "custom")))
+
+
 def suggest_url_labels(
     db: Session,
     user: models.User,
@@ -454,22 +461,34 @@ def urls_summary(
     current_user: models.User = Depends(get_current_user),
 ):
     ensure_defaults(db, current_user)
+    from sqlalchemy import case
+
     uid = vault_id(current_user)
-    items = (
-        db.query(models.UrlItem)
-        .filter(
-            models.UrlItem.user_id == uid,
-            models.UrlItem.deleted_at.is_(None),
-        )
+    live = (models.UrlItem.user_id == uid, models.UrlItem.deleted_at.is_(None))
+    # Aggregate in SQL: this backs the hub tile and the category list, and used
+    # to load every bookmark plus each one's tags just to count them.
+    total, favorites, unfiled = db.query(
+        func.count(models.UrlItem.id),
+        func.coalesce(func.sum(case((models.UrlItem.favorite.is_(True), 1), else_=0)), 0),
+        func.coalesce(func.sum(case((models.UrlItem.category_id.is_(None), 1), else_=0)), 0),
+    ).filter(*live).one()
+    trash = (
+        db.query(func.count(models.UrlItem.id))
+        .filter(models.UrlItem.user_id == uid, models.UrlItem.deleted_at.isnot(None))
+        .scalar()
+    )
+    cat_counts: dict[str, int] = dict(
+        db.query(models.UrlItem.category_id, func.count(models.UrlItem.id))
+        .filter(*live, models.UrlItem.category_id.isnot(None))
+        .group_by(models.UrlItem.category_id)
         .all()
     )
-    trash = (
-        db.query(models.UrlItem)
-        .filter(
-            models.UrlItem.user_id == uid,
-            models.UrlItem.deleted_at.isnot(None),
-        )
-        .count()
+    tag_counts: dict[str, int] = dict(
+        db.query(models.url_item_tags.c.tag_id, func.count())
+        .join(models.UrlItem, models.UrlItem.id == models.url_item_tags.c.item_id)
+        .filter(*live)
+        .group_by(models.url_item_tags.c.tag_id)
+        .all()
     )
     cats = (
         db.query(models.UrlCategory)
@@ -483,20 +502,11 @@ def urls_summary(
         .order_by(models.UrlTag.name)
         .all()
     )
-    cat_counts: dict[str, int] = {}
-    for item in items:
-        if item.category_id:
-            cat_counts[item.category_id] = cat_counts.get(item.category_id, 0) + 1
-    tag_counts: dict[str, int] = {}
-    for item in items:
-        for t in item.tags or []:
-            tag_counts[t.id] = tag_counts.get(t.id, 0) + 1
-    unfiled = sum(1 for i in items if not i.category_id)
     return schemas.UrlSummaryOut(
-        total=len(items),
-        favorites=sum(1 for i in items if i.favorite),
-        trash=trash,
-        unfiled=unfiled,
+        total=int(total or 0),
+        favorites=int(favorites or 0),
+        trash=int(trash or 0),
+        unfiled=int(unfiled or 0),
         categories=[_cat_out(c, cat_counts.get(c.id, 0)) for c in cats],
         tags=[_tag_out(t, tag_counts.get(t.id, 0)) for t in tags],
     )
@@ -829,7 +839,14 @@ def sync_previews(
         .order_by(models.UrlItem.created_at.desc())
         .all()
     )
-    pending = [item for item in rows if _needs_preview(item) or _needs_ai_tags(item)]
+    # Without an AI provider, tagging can never progress: don't let those links
+    # fill every batch (starving ones that need a preview) or keep "left" > 0.
+    ai_ready = _ai_tagging_available(db, current_user)
+
+    def _pending(item) -> bool:
+        return _needs_preview(item) or (ai_ready and _needs_ai_tags(item))
+
+    pending = [item for item in rows if _pending(item)]
     updated = 0
     for item in pending[:_SYNC_BATCH]:
         if _needs_preview(item):
@@ -838,7 +855,7 @@ def sync_previews(
                 _apply_preview(item, preview)
                 _store_preview_media(item, preview, db, current_user)
                 _maybe_replace_host_title(item, preview)
-        if _needs_ai_tags(item):
+        if ai_ready and _needs_ai_tags(item):
             labels = suggest_url_labels(
                 db, current_user,
                 title=item.og_title or item.title,
@@ -851,7 +868,7 @@ def sync_previews(
         updated += 1
     db.commit()
     still = _active_item_query(db, current_user).all()
-    left = sum(1 for item in still if _needs_preview(item) or _needs_ai_tags(item))
+    left = sum(1 for item in still if _pending(item))
     return {"ok": True, "updated": updated, "left": left}
 
 

@@ -49,13 +49,19 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,6 +126,7 @@ fun ModulePickerScreen(
     onTracker: () -> Unit,
     onUrls: () -> Unit,
     onDiary: () -> Unit,
+    onTodo: () -> Unit = {},
     onSettings: () -> Unit,
     onScanQr: () -> Unit = {},
     onVaultHealth: () -> Unit = {}
@@ -157,6 +164,15 @@ fun ModulePickerScreen(
                 onSettings = onSettings
             )
             Spacer(Modifier.height(22.dp))
+            state.pendingInviteFrom?.let { from ->
+                FamilyInviteBanner(
+                    from = from,
+                    busy = state.inviteBusy,
+                    error = state.inviteError,
+                    onAnswer = viewModel::answerInvite
+                )
+                Spacer(Modifier.height(16.dp))
+            }
             VaultHealthHero(
                 state = state,
                 onClick = onVaultHealth
@@ -568,6 +584,48 @@ fun ModulePickerScreen(
                     }
                 }
             }
+            if (state.moduleOn("todo")) {
+                Spacer(Modifier.height(12.dp))
+                HubTile(
+                    glow = HubMint,
+                    onClick = onTodo,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp),
+                    contentDescription = "Open To Do"
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        TileIcon(Icons.Outlined.TaskAlt, HubMint)
+                        Text(
+                            "Tasks",
+                            color = HubMint,
+                            fontFamily = MonoFont,
+                            fontSize = 9.sp,
+                            modifier = Modifier
+                                .clip(ChipShape)
+                                .background(HubMint.copy(alpha = 0.12f))
+                                .border(1.dp, HubMint.copy(alpha = 0.25f), ChipShape)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Column {
+                        Text("To Do", color = HubText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "Track tasks, QA status, and ETAs",
+                            color = HubTextDim,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
         HubDock(
             modifier = Modifier
@@ -944,3 +1002,62 @@ private fun reminderAccent(label: String): String? = when {
     label.startsWith("Next reminder ") -> label.removePrefix("Next reminder ").trim()
     else -> null
 }
+
+@Composable
+private fun FamilyInviteBanner(
+    from: String,
+    busy: Boolean,
+    error: String?,
+    onAnswer: (accept: Boolean) -> Unit
+) {
+    var confirmAccept by remember { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(HubAmber.copy(alpha = 0.10f))
+            .border(1.dp, HubAmber.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Text("FAMILY INVITATION", color = HubAmber, fontFamily = MonoFont, fontSize = 10.sp, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "$from invited you to join their family vault.",
+            color = HubText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Accepting moves this login into their vault, where they manage what you can see.",
+            color = HubTextDim,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp
+        )
+        error?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(enabled = !busy, onClick = { confirmAccept = true }) {
+                Text("Accept", color = HubAmber, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(enabled = !busy, onClick = { onAnswer(false) }) {
+                Text("Decline", color = HubTextDim)
+            }
+        }
+    }
+    if (confirmAccept) {
+        AlertDialog(
+            onDismissRequest = { confirmAccept = false },
+            title = { Text("Join $from's vault?") },
+            text = { Text("Your login becomes a member of their family vault. You can't undo this from the app.") },
+            confirmButton = {
+                TextButton(onClick = { confirmAccept = false; onAnswer(true) }) { Text("Join") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAccept = false }) { Text("Cancel") } }
+        )
+    }
+}
+

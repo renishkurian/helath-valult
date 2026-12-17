@@ -94,7 +94,8 @@ fun UrlListScreen(
     onOpenItem: (String) -> Unit,
     onAdd: (String?) -> Unit,
     onOpenModules: () -> Unit,
-    favoritesOnly: Boolean = false
+    favoritesOnly: Boolean = false,
+    onOpenTrash: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -143,8 +144,13 @@ fun UrlListScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                IconButton(onClick = onOpenModules) {
-                    Icon(Icons.Filled.Apps, contentDescription = "Modules", tint = InkSoft)
+                Row {
+                    IconButton(onClick = onOpenTrash) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Trash", tint = InkSoft)
+                    }
+                    IconButton(onClick = onOpenModules) {
+                        Icon(Icons.Filled.Apps, contentDescription = "Modules", tint = InkSoft)
+                    }
                 }
             }
             OutlinedTextField(

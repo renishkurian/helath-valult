@@ -1,6 +1,7 @@
 import calendar
 import json
 import secrets
+import time
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -540,7 +541,9 @@ def _pending_qr(request: Request, db: Session):
             "login.html", _login_ctx(request, "The QR code timed out. Start again."), status_code=401,
         )
     started = int(request.session.get("qr_started") or 0)
-    if started and (datetime.utcnow() - datetime.utcfromtimestamp(started)).total_seconds() > CHALLENGE_MINUTES * 60:
+    # Epoch seconds on both sides: naive utcnow().timestamp() is read as local
+    # time, which made every QR look hours old on a non-UTC server (e.g. IST).
+    if started and time.time() - started > CHALLENGE_MINUTES * 60:
         _clear_qr_session(request)
         return None, None, templates.TemplateResponse(
             "login.html", _login_ctx(request, "The QR code timed out. Start again."), status_code=401,
@@ -709,7 +712,7 @@ async def login_qr_submit(request: Request, db: Session = Depends(get_db)):
     request.session.pop("totp_pending", None)
     request.session.pop("user_id", None)
     request.session["qr_email"] = (email or "").strip().lower()
-    request.session["qr_started"] = int(datetime.utcnow().timestamp())
+    request.session["qr_started"] = int(time.time())
     if user:
         challenge = create_challenge(db, user, client_ip(request), client_ua(request), kind=KIND_QR)
         request.session["login_challenge_id"] = challenge.id
@@ -5168,10 +5171,19 @@ async def finance_bulk_delete_txns(request: Request, db: Session = Depends(get_d
     ids = [str(v) for v in form.getlist("txn_id") if str(v).strip()]
     month = str(form.get("month") or "").strip()
     view = str(form.get("view") or "daily").strip() or "daily"
+    category_id = str(form.get("category_id") or "").strip()
+    sub_category_id = str(form.get("sub_category_id") or "").strip()
     if ids:
         bulk_delete_transactions(sc.BulkIds(ids=ids), db=db, current_user=user)
-    qs = f"?month={month}&view={view}" if month else f"?view={view}"
-    redirect = f"/admin/finance/transactions{qs}"
+    from urllib.parse import urlencode
+    _qs_params = {"view": view}
+    if month:
+        _qs_params["month"] = month
+    if category_id:
+        _qs_params["category_id"] = category_id
+    if sub_category_id:
+        _qs_params["sub_category_id"] = sub_category_id
+    redirect = "/admin/finance/transactions?" + urlencode(_qs_params)
     if _fn_wants_json(request):
         return JSONResponse({"ok": True, "deleted": len(ids), "redirect": redirect, "month": month, "view": view})
     return RedirectResponse(redirect, status_code=302)
@@ -5188,7 +5200,7 @@ def finance_delete_txn(txn_id: str, request: Request, db: Session = Depends(get_
     delete_transaction(txn_id, db=db, current_user=user)
     from urllib.parse import urlencode
     params = {}
-    for key in ("month", "view", "q", "account_id", "family_member_id"):
+    for key in ("month", "view", "q", "account_id", "family_member_id", "category_id", "sub_category_id"):
         val = (request.query_params.get(key) or "").strip()
         if val:
             params[key] = val

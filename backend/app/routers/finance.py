@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.config import settings, vault_now
@@ -312,30 +312,38 @@ def _account_balance(db: Session, account: models.FinanceAccount, viewer: models
     hides allow — so a shared account's balance reflects just what's visible
     to them, not the whole family's movement on it.
     """
+    FT = models.FinanceTransaction
     uid = account.user_id
-    txns = _txn_query(db, uid, viewer=viewer).filter(
-        (models.FinanceTransaction.account_id == account.id)
-        | (models.FinanceTransaction.to_account_id == account.id),
-    ).all()
+    # Sum in SQL, grouped by everything the rules below look at, instead of
+    # loading every transaction the account ever had (once per account, per call).
+    groups = (
+        _txn_query(db, uid, viewer=viewer)
+        .filter((FT.account_id == account.id) | (FT.to_account_id == account.id))
+        .with_entities(FT.txn_type, FT.account_id, FT.to_account_id, func.sum(FT.amount))
+        .group_by(FT.txn_type, FT.account_id, FT.to_account_id)
+        .all()
+    )
     bal = _dec(account.opening_balance)
     liability = account.account_type in LIABILITY_TYPES
-    for t in txns:
-        amt = _dec(t.amount)
-        if t.txn_type == "transfer":
-            if t.account_id == account.id:
+    for txn_type, from_id, to_id, total in groups:
+        from_here = from_id == account.id
+        to_here = to_id == account.id
+        amt = _dec(total)
+        if txn_type == "transfer":
+            if from_here:
                 bal -= amt
-            if t.to_account_id == account.id:
+            if to_here:
                 bal += amt
             continue
-        if t.account_id != account.id:
+        if not from_here:
             continue
         if liability:
-            if t.txn_type == "expense":
+            if txn_type == "expense":
                 bal += amt
             else:
                 bal -= amt
         else:
-            if t.txn_type == "income":
+            if txn_type == "income":
                 bal += amt
             else:
                 bal -= amt
@@ -479,18 +487,36 @@ def _month_ie(txns) -> tuple[Decimal, Decimal]:
     return income, expense
 
 
+def _ie_totals(query) -> tuple[Decimal, Decimal]:
+    """Income and expense sums for a transaction query, computed in SQL."""
+    FT = models.FinanceTransaction
+    sums = dict(
+        query.filter(FT.txn_type.in_(("income", "expense")))
+        .with_entities(FT.txn_type, func.sum(FT.amount))
+        .group_by(FT.txn_type)
+        .all()
+    )
+    return _dec(sums.get("income")), _dec(sums.get("expense"))
+
+
+def _month_totals(db: Session, uid: str, year_month: str, viewer: models.User | None = None) -> tuple[Decimal, Decimal]:
+    start, end = _month_bounds(year_month)
+    return _ie_totals(_txn_query(db, uid, viewer=viewer).filter(
+        models.FinanceTransaction.txn_date >= start,
+        models.FinanceTransaction.txn_date <= end,
+    ))
+
+
+def _totals_before(db: Session, uid: str, year_month: str, viewer: models.User | None = None) -> tuple[Decimal, Decimal]:
+    start, _ = _month_bounds(year_month)
+    return _ie_totals(_txn_query(db, uid, viewer=viewer).filter(models.FinanceTransaction.txn_date < start))
+
+
 def _txns_in_month(db: Session, uid: str, year_month: str, viewer: models.User | None = None):
     start, end = _month_bounds(year_month)
     return _txn_query(db, uid, viewer=viewer).filter(
         models.FinanceTransaction.txn_date >= start,
         models.FinanceTransaction.txn_date <= end,
-    ).all()
-
-
-def _txns_before(db: Session, uid: str, year_month: str, viewer: models.User | None = None):
-    start, _ = _month_bounds(year_month)
-    return _txn_query(db, uid, viewer=viewer).filter(
-        models.FinanceTransaction.txn_date < start,
     ).all()
 
 
@@ -740,10 +766,10 @@ def summary(
     ensure_defaults(db, current_user)
     uid = _owned(db, current_user)
     ym = year_month or datetime.utcnow().strftime("%Y-%m")
-    income, expense = _month_ie(_txns_in_month(db, uid, ym, viewer=current_user))
+    income, expense = _month_totals(db, uid, ym, viewer=current_user)
     prev_ym = _shift_month(ym, -1)
-    prev_income, prev_expense = _month_ie(_txns_in_month(db, uid, prev_ym, viewer=current_user))
-    open_income, open_expense = _month_ie(_txns_before(db, uid, ym, viewer=current_user))
+    prev_income, prev_expense = _month_totals(db, uid, prev_ym, viewer=current_user)
+    open_income, open_expense = _totals_before(db, uid, ym, viewer=current_user)
     opening = open_income - open_expense
     month_total = income - expense
     accounts = db.query(models.FinanceAccount).filter(
@@ -2338,8 +2364,8 @@ def month_ledger(db: Session, user: models.User, year_month: str, q: str | None 
     income = sum(i.amount for i in items if i.txn_type == "income")
     expense = sum(i.amount for i in items if i.txn_type == "expense")
     prev_ym = _shift_month(year_month, -1)
-    prev_income, prev_expense = _month_ie(_txns_in_month(db, uid, prev_ym, viewer=user))
-    open_income, open_expense = _month_ie(_txns_before(db, uid, year_month, viewer=user))
+    prev_income, prev_expense = _month_totals(db, uid, prev_ym, viewer=user)
+    open_income, open_expense = _totals_before(db, uid, year_month, viewer=user)
     opening = _f(open_income - open_expense)
     month_total = income - expense
     days: dict[str, dict] = {}

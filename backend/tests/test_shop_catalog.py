@@ -150,6 +150,7 @@ def test_builtin_catalog_override():
         "category": "vegetables",
         "scope": "personal",
         "aliases": "urula",
+        "enabled": "1",  # the edit form's switch; an unchecked switch sends nothing
     }, follow_redirects=False)
     assert save.status_code == 302, save.text
     groups = client.get("/tracker/quick-add", headers=headers).json()["groups"]

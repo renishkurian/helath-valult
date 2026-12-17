@@ -3,6 +3,7 @@ package com.rklab.healthvault.ui.screens.shell
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rklab.healthvault.data.model.VaultHealthOut
+import com.rklab.healthvault.data.remote.VaultUnlockCenter
 import com.rklab.healthvault.data.repository.HealthVaultRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -41,7 +42,13 @@ data class HubUiState(
     val eaPending: Int = 0,
     val eaConnected: Boolean = false,
     val diaryCount: Int = 0,
-    val enabledModules: List<String>? = null
+    val enabledModules: List<String>? = null,
+    /** Modules locked on the server that this session has not unlocked yet. */
+    val lockedModules: Set<String> = emptySet(),
+    /** Name of whoever invited this account into their family vault, if pending. */
+    val pendingInviteFrom: String? = null,
+    val inviteBusy: Boolean = false,
+    val inviteError: String? = null
 ) {
     fun moduleOn(key: String): Boolean = enabledModules == null || enabledModules.contains(key)
 }
@@ -56,20 +63,40 @@ class ModulePickerViewModel(private val repository: HealthVaultRepository) : Vie
             val online = runCatching { repository.connectivityObserver.isConnected.first() }.getOrDefault(true)
             try {
                 coroutineScope {
-                    val userDef = async { runCatching { repository.me() }.getOrNull() }
-                    val docsDef = async { runCatching { repository.listDocuments() }.getOrDefault(emptyList()) }
-                    val healthDef = async { runCatching { repository.vaultHealth() }.getOrNull() }
+                    // Ask who we are first: a locked module's calls would raise the
+                    // unlock prompt just for drawing the hub, so skip those until
+                    // the user opens that module and unlocks it.
+                    val user = runCatching { repository.me() }.getOrNull()
+                    val locked = buildSet {
+                        if (user?.lock_health == true) add("health")
+                        if (user?.lock_passwords == true) add("passwords")
+                        if (user?.lock_locker == true) add("locker")
+                    }.filterNot { VaultUnlockCenter.isUnlocked(it) }.toSet()
+                    val inviteDef = async {
+                        runCatching { repository.familyRequest() }.getOrNull()
+                            ?.takeIf { it.isPending }
+                            ?.let { it.manager_name?.takeIf { n -> n.isNotBlank() } ?: it.manager_email ?: "A family member" }
+                    }
+                    val docsDef = async {
+                        if ("health" in locked) emptyList()
+                        else runCatching { repository.listDocuments() }.getOrDefault(emptyList())
+                    }
+                    val healthDef = async {
+                        if ("passwords" in locked) null else runCatching { repository.vaultHealth() }.getOrNull()
+                    }
                     val financeDef = async { runCatching { repository.financeSummary() }.getOrNull() }
-                    val lockerDef = async { runCatching { repository.lockerSummary() }.getOrNull() }
+                    val lockerDef = async {
+                        if ("locker" in locked) null else runCatching { repository.lockerSummary() }.getOrNull()
+                    }
                     val urlsDef = async { runCatching { repository.urlSummary() }.getOrNull() }
                     val trackerDef = async { runCatching { repository.trackerSummary() }.getOrNull() }
                     val eaDef = async { runCatching { repository.expenseAnalyserStatus() }.getOrNull() }
                     val diaryDef = async { runCatching { repository.diarySummary() }.getOrNull() }
                     val remindersDef = async {
-                        runCatching { repository.listReminders(upcomingOnly = true) }.getOrDefault(emptyList())
+                        if ("health" in locked) emptyList()
+                        else runCatching { repository.listReminders(upcomingOnly = true) }.getOrDefault(emptyList())
                     }
 
-                    val user = userDef.await()
                     val docs = docsDef.await()
                     val health = healthDef.await()
                     val finance = financeDef.await()
@@ -97,7 +124,8 @@ class ModulePickerViewModel(private val repository: HealthVaultRepository) : Vie
                         online = online,
                         alertCount = alerts,
                         recordCount = docs.size,
-                        healthSyncLabel = healthSyncLabel(online, latestDoc?.created_at),
+                        healthSyncLabel = if ("health" in locked) "Locked — open to unlock"
+                            else healthSyncLabel(online, latestDoc?.created_at),
                         nextReminderLabel = nextReminderLabel(reminders.firstOrNull()?.remind_at),
                         loginCount = health?.total_logins ?: 0,
                         weakCount = weak,
@@ -111,7 +139,9 @@ class ModulePickerViewModel(private val repository: HealthVaultRepository) : Vie
                         eaPending = (ea?.pending ?: 0) + (ea?.corrected ?: 0) + (ea?.missed ?: 0),
                         eaConnected = ea?.connected == true,
                         diaryCount = diary?.total ?: 0,
-                        enabledModules = user?.enabled_modules
+                        enabledModules = user?.enabled_modules,
+                        lockedModules = locked,
+                        pendingInviteFrom = inviteDef.await()
                     )
                 }
             } catch (_: Exception) {
@@ -122,6 +152,22 @@ class ModulePickerViewModel(private val repository: HealthVaultRepository) : Vie
                     scoreLabel = if (online) "unknown" else "offline"
                 )
             }
+        }
+    }
+    /** Accept or decline a pending family-vault invitation, then reload the hub. */
+    fun answerInvite(accept: Boolean) {
+        if (_state.value.inviteBusy) return
+        _state.value = _state.value.copy(inviteBusy = true, inviteError = null)
+        viewModelScope.launch {
+            val result = runCatching {
+                if (accept) repository.acceptFamilyRequest() else repository.rejectFamilyRequest()
+            }
+            _state.value = _state.value.copy(
+                inviteBusy = false,
+                pendingInviteFrom = if (result.isSuccess) null else _state.value.pendingInviteFrom,
+                inviteError = result.exceptionOrNull()?.let { it.message ?: "Could not update invitation" }
+            )
+            if (result.isSuccess) refresh()
         }
     }
 }

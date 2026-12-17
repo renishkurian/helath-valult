@@ -581,6 +581,11 @@ def test_emi_setup_auto_post_and_complete():
     assert any(e["id"] == one["id"] for e in done)
 
 
+def _this_month_day(day: int) -> str:
+    from datetime import date
+    return date.today().replace(day=day).isoformat()
+
+
 def test_admin_finance_daily_and_monthly_view():
     r = client.post("/auth/register", json={
         "email": "monthly@example.com", "password": "password123", "full_name": "Monthly User",
@@ -591,7 +596,8 @@ def test_admin_finance_daily_and_monthly_view():
     bank = next(a for a in accounts if a["account_type"] == "bank")
     client.post("/finance/transactions", headers=headers, json={
         "account_id": bank["id"], "txn_type": "expense",
-        "amount": 75, "txn_date": "2026-08-13", "payee": "Tea stall",
+        # /admin/finance opens on the current month, so post into it.
+        "amount": 75, "txn_date": _this_month_day(13), "payee": "Tea stall",
     })
     r = client.post(
         "/admin/login",
@@ -603,7 +609,7 @@ def test_admin_finance_daily_and_monthly_view():
     assert r.status_code == 200, r.text
     assert "Internal Server Error" not in r.text
     assert "Tea stall" in r.text
-    r = client.get("/admin/finance?month=2026-08&view=monthly")
+    r = client.get(f"/admin/finance?month={_this_month_day(13)[:7]}&view=monthly")
     assert r.status_code == 200, r.text
     assert "Internal Server Error" not in r.text
     assert "Monthly" in r.text

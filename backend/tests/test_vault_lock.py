@@ -127,3 +127,96 @@ def test_item_require_2fa_flag_on_locker():
     assert listed.status_code == 200, listed.text
     row = next(x for x in listed.json() if x["id"] == item_id)
     assert row["require_2fa"] is True
+
+
+def _current_totp(uid: str) -> str:
+    db = SessionLocal()
+    try:
+        user = db.query(models.User).filter(models.User.id == uid).first()
+        return security.totp_code(crypto.decrypt_text(user.totp_secret_enc))
+    finally:
+        db.close()
+
+
+def _make_locked_locker_item(uid: str, title: str) -> str:
+    db = SessionLocal()
+    try:
+        item = models.LockerItem(user_id=uid, title=title, doc_type="pan", require_2fa=True)
+        db.add(item)
+        db.commit()
+        return item.id
+    finally:
+        db.close()
+
+
+def test_item_lock_inside_module_lock_accepts_both_tokens():
+    """A locked item in a locked vault needs a module and an item token at once."""
+    data = _register("itemlock_both@example.com")
+    token = data["access_token"]
+    uid = _user_id_from_token(token)
+    code = _enable_totp(uid)
+    h = _headers(token)
+    assert client.post(
+        "/auth/vault-lock", json={"module": "locker", "enabled": True, "code": code}, headers=h
+    ).status_code == 200
+    item_id = _make_locked_locker_item(uid, "Passport")
+
+    mod_tok = client.post(
+        "/auth/vault-lock/unlock",
+        json={"module": "locker", "code": _current_totp(uid), "method": "totp"},
+        headers=h,
+    ).json()["unlock_token"]
+
+    # Module token alone: item still locked.
+    r = client.get(f"/locker/{item_id}", headers=_headers(token, mod_tok))
+    assert r.status_code == 423, r.text
+    assert r.json()["detail"]["code"] == "item_locked"
+
+    item_tok = client.post(
+        "/auth/vault-lock/item-unlock",
+        json={"kind": "locker", "item_id": item_id, "code": _current_totp(uid), "method": "totp"},
+        headers=_headers(token, mod_tok),
+    ).json()["unlock_token"]
+
+    ok = client.get(f"/locker/{item_id}", headers=_headers(token, f"{mod_tok}, {item_tok}"))
+    assert ok.status_code == 200, ok.text
+
+
+def test_item_email_otp_unlocks_item(monkeypatch):
+    from app import mailer
+
+    sent: list[str] = []
+    monkeypatch.setattr(mailer, "mail_ready", lambda db=None: True)
+    monkeypatch.setattr(mailer, "send_email", lambda to, subject, body, db=None: sent.append(body) or True)
+
+    data = _register("itemlock_email@example.com")
+    token = data["access_token"]
+    uid = _user_id_from_token(token)
+    h = _headers(token)
+    item_id = _make_locked_locker_item(uid, "Aadhaar")
+
+    r = client.post("/auth/vault-lock/item-email", json={"kind": "locker", "item_id": item_id}, headers=h)
+    assert r.status_code == 204, r.text
+    otp = next(line.strip() for line in sent[-1].splitlines() if line.strip().isdigit())
+
+    bad = client.post(
+        "/auth/vault-lock/item-unlock",
+        json={"kind": "locker", "item_id": item_id, "code": "000000", "method": "email"},
+        headers=h,
+    )
+    assert bad.status_code == 401
+    good = client.post(
+        "/auth/vault-lock/item-unlock",
+        json={"kind": "locker", "item_id": item_id, "code": otp, "method": "email"},
+        headers=h,
+    )
+    assert good.status_code == 200, good.text
+    ok = client.get(f"/locker/{item_id}", headers=_headers(token, good.json()["unlock_token"]))
+    assert ok.status_code == 200, ok.text
+    # Single use.
+    again = client.post(
+        "/auth/vault-lock/item-unlock",
+        json={"kind": "locker", "item_id": item_id, "code": otp, "method": "email"},
+        headers=h,
+    )
+    assert again.status_code == 401

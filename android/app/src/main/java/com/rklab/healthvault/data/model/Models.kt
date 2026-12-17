@@ -20,6 +20,9 @@ data class UserOut(
     val totp_enabled: Boolean = false,
     val app_approve: Boolean = false,
     val show_ask_ai_fab: Boolean = true,
+    val lock_passwords: Boolean = false,
+    val lock_locker: Boolean = false,
+    val lock_health: Boolean = false,
     val enabled_modules: List<String>? = null
 ) {
     val isViewer: Boolean get() = role == "viewer"
@@ -1744,3 +1747,41 @@ data class ShopSendIn(
     val email: String,
     val message: String? = null
 )
+
+// ---------- To Do ----------
+data class TodoTaskOut(
+    val id: String,
+    val user_id: String,
+    val description: String,
+    val status: String,
+    val ready_for_qa: Boolean,
+    val final_eta: String,
+    val notes: String? = null,
+    val created_at: String = "",
+    val updated_at: String = ""
+)
+
+data class TodoTaskCreate(
+    val description: String,
+    val final_eta: String,
+    val ready_for_qa: Boolean = false,
+    val notes: String? = null
+)
+
+data class TodoTaskUpdate(
+    val description: String? = null,
+    val final_eta: String? = null,
+    val ready_for_qa: Boolean? = null,
+    val status: String? = null,
+    val notes: String? = null
+)
+
+// ---------- Family invitation ----------
+data class FamilyRequestOut(
+    val status: String = "accepted",
+    val manager_id: String? = null,
+    val manager_name: String? = null,
+    val manager_email: String? = null
+) {
+    val isPending: Boolean get() = status == "pending"
+}

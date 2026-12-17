@@ -115,6 +115,7 @@ class MainActivity : FragmentActivity() {
                             com.rklab.healthvault.push.DevicePush.sync(app)
                         }
                         HealthVaultNavGraph(repository = app.repository)
+                        com.rklab.healthvault.ui.components.VaultUnlockDialogHost()
                     }
                 }
             }
