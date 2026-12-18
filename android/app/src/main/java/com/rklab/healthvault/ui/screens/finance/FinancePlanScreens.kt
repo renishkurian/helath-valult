@@ -40,8 +40,8 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val monthLabelFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
-private val Amber = Color(0xFFF2B84B)
+private val planMonthFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy")
+private val BudgetAmber = Color(0xFFF2B84B)
 
 private fun rupees(v: Double): String =
     NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }.format(v)
@@ -105,7 +105,7 @@ fun FinanceBudgetsScreen(repository: HealthVaultRepository, onBack: () -> Unit) 
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Filled.ChevronLeft, "Previous month", tint = Ink) }
-                Text(month.format(monthLabelFmt), color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(month.format(planMonthFmt), color = Ink, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.Filled.ChevronRight, "Next month", tint = Ink) }
             }
             if (budgets.isNotEmpty()) {
@@ -126,7 +126,7 @@ fun FinanceBudgetsScreen(repository: HealthVaultRepository, onBack: () -> Unit) 
                 if (!loading && budgets.isEmpty()) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("No budgets for ${month.format(monthLabelFmt)}", color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text("No budgets for ${month.format(planMonthFmt)}", color = Ink, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(4.dp))
                             Text("Set a monthly limit for a category to see how much is left.", color = InkSoft)
                             Spacer(Modifier.height(14.dp))
@@ -165,7 +165,7 @@ fun FinanceBudgetsScreen(repository: HealthVaultRepository, onBack: () -> Unit) 
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Remove budget?") },
-            text = { Text("Remove the ${b.category_name} budget for ${month.format(monthLabelFmt)}? Your entries stay.") },
+            text = { Text("Remove the ${b.category_name} budget for ${month.format(planMonthFmt)}? Your entries stay.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
@@ -212,7 +212,7 @@ private fun BudgetSummaryCard(spent: Double, budget: Double) {
 
 private fun barColor(frac: Float): Color = when {
     frac > 1f -> StampRed
-    frac >= 0.8f -> Amber
+    frac >= 0.8f -> BudgetAmber
     else -> Sage
 }
 
