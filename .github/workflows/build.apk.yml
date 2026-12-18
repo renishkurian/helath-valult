@@ -22,6 +22,10 @@ jobs:
           java-version: '17'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default also installs the legacy "tools" package, which newer
+          # cmdline-tools (16.0+) no longer ship, failing the step.
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build debug APK
