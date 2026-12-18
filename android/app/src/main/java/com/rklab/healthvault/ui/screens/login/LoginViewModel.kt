@@ -54,6 +54,30 @@ class LoginViewModel(private val repository: HealthVaultRepository) : ViewModel(
         }
     }
 
+    fun loginWithGoogle(idToken: String, create: Boolean) {
+        _state.value = AuthUiState.Loading
+        viewModelScope.launch {
+            try {
+                repository.loginWithGoogle(idToken, create)
+                _state.value = AuthUiState.Success
+            } catch (e: HealthVaultRepository.TotpNeeded) {
+                _state.value = AuthUiState.TotpRequired(e.totpToken)
+            } catch (e: retrofit2.HttpException) {
+                // The server explains Google failures (no account, wrong app, blocked).
+                val detail = runCatching {
+                    org.json.JSONObject(e.response()?.errorBody()?.string().orEmpty()).optString("detail")
+                }.getOrNull()
+                _state.value = AuthUiState.Error(detail?.takeIf { it.isNotBlank() } ?: friendlyError(e))
+            } catch (e: Exception) {
+                _state.value = AuthUiState.Error(friendlyError(e))
+            }
+        }
+    }
+
+    fun showError(message: String) {
+        _state.value = AuthUiState.Error(message)
+    }
+
     fun verifyTotp(token: String, code: String) {
         _state.value = AuthUiState.Loading
         viewModelScope.launch {

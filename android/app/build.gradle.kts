@@ -149,6 +149,11 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
     implementation("com.google.firebase:firebase-messaging-ktx")
 
+    // Sign in with Google (Credential Manager)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
     // Biometric authentication
     implementation("androidx.biometric:biometric:1.2.0-alpha05")
     // Inline (keyboard) autofill suggestions on Android 11+.

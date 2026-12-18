@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -96,6 +99,12 @@ fun LoginScreen(
     val focusManager = LocalFocusManager.current
     val passwordFocus = remember { FocusRequester() }
     val totpFocus = remember { FocusRequester() }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var googleClientId by remember { mutableStateOf<String?>(null) }
+    var googleBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { googleClientId = repository.googleClientId() }
 
     val needsTotp = state is AuthUiState.TotpRequired
     val step = if (needsTotp) 2 else 1
@@ -283,6 +292,29 @@ fun LoginScreen(
                     loading = state is AuthUiState.Loading,
                     onClick = { submit() }
                 )
+
+                val gid = googleClientId
+                if (!needsTotp && gid != null) {
+                    Spacer(Modifier.height(18.dp))
+                    OrDivider()
+                    Spacer(Modifier.height(18.dp))
+                    GoogleButton(
+                        text = if (isRegisterMode) "Sign up with Google" else "Continue with Google",
+                        enabled = !googleBusy && state !is AuthUiState.Loading
+                    ) {
+                        focusManager.clearFocus()
+                        if (state is AuthUiState.Error) viewModel.clearError()
+                        googleBusy = true
+                        scope.launch {
+                            when (val res = requestGoogleIdToken(context, gid)) {
+                                is GoogleIdResult.Token -> viewModel.loginWithGoogle(res.idToken, create = isRegisterMode)
+                                is GoogleIdResult.Failed -> viewModel.showError(res.message)
+                                GoogleIdResult.Cancelled -> Unit
+                            }
+                            googleBusy = false
+                        }
+                    }
+                }
 
                 if (!needsTotp) {
                     Spacer(Modifier.height(20.dp))

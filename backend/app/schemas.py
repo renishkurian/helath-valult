@@ -19,6 +19,17 @@ class LoginResponse(BaseModel):
     totp_token: Optional[str] = None
 
 
+class GoogleLoginIn(BaseModel):
+    id_token: str = Field(..., min_length=20, max_length=8192)
+    # When no Vault account uses this Gmail: create one (as on "Create one").
+    create: bool = False
+
+
+class GoogleConfigOut(BaseModel):
+    enabled: bool
+    client_id: str = ""
+
+
 class TotpSetupOut(BaseModel):
     secret: str
     otpauth_url: str

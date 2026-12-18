@@ -20,6 +20,12 @@ interface ApiService {
     @POST("auth/register")
     suspend fun register(@Body body: RegisterRequest): LoginResponse
 
+    @GET("auth/google/config")
+    suspend fun googleConfig(): GoogleConfigOut
+
+    @POST("auth/google")
+    suspend fun googleLogin(@Body body: GoogleLoginIn): LoginResponse
+
     @GET("auth/me")
     suspend fun me(): UserOut
 

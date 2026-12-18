@@ -8,6 +8,7 @@ from app.accounts import AccountExists, create_vault_user
 from app.deps import get_current_user, require_owner, vault_id
 from app.login_guard import authenticate, client_ip, client_ua, log_attempt, rate_limited, touch_last_seen
 from app import totp as totp_util
+from app import google_signin
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -45,6 +46,57 @@ def login(
             totp_required=True,
             totp_token=security.create_totp_pending_token(user.id),
         )
+    return schemas.LoginResponse(
+        access_token=security.create_access_token(user.id),
+        refresh_token=security.create_refresh_token(user.id),
+    )
+
+
+@router.get("/google/config", response_model=schemas.GoogleConfigOut)
+def google_config(db: Session = Depends(get_db)):
+    """Public: the web client id the app asks Google for an ID token against."""
+    cid = google_signin.client_id(db)
+    return schemas.GoogleConfigOut(enabled=bool(cid), client_id=cid)
+
+
+@router.post("/google", response_model=schemas.LoginResponse)
+def google_login(body: schemas.GoogleLoginIn, request: Request, db: Session = Depends(get_db)):
+    """Sign in with a Google ID token. Same rate limits, block and 2FA rules as password login."""
+    ip, ua = client_ip(request), client_ua(request)
+    if rate_limited(db, "", ip)[0]:
+        raise HTTPException(status_code=429, detail="Too many failed attempts. Try again later.")
+    try:
+        ident = google_signin.verify_id_token(body.id_token, google_signin.client_id(db))
+    except google_signin.GoogleTokenError as exc:
+        log_attempt(db, email="", ip=ip, user_agent=ua, success=False, reason="google_invalid")
+        raise HTTPException(status_code=401, detail=str(exc))
+    email = ident["email"]
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        user = db.query(models.User).filter(models.User.email.ilike(email)).first()
+    if not user:
+        if not body.create:
+            log_attempt(db, email=email, ip=ip, user_agent=ua, success=False, reason="google_no_account")
+            raise HTTPException(
+                status_code=404,
+                detail="No Vault account uses this Google email. Sign in with your password, or create an account.",
+            )
+        import secrets
+        try:
+            user = create_vault_user(
+                db, email=email, password=secrets.token_urlsafe(32),
+                full_name=ident["name"] or email.split("@")[0], role=models.UserRole.owner.value,
+            )
+        except (AccountExists, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    if totp_util.is_blocked(user):
+        log_attempt(db, email=email, ip=ip, user_agent=ua, success=False, reason="blocked")
+        raise HTTPException(status_code=401, detail="This account is blocked. Ask a super admin to restore access.")
+    if totp_util.is_enabled(user):
+        log_attempt(db, email=email, ip=ip, user_agent=ua, success=True, reason="google_totp_pending")
+        return schemas.LoginResponse(totp_required=True, totp_token=security.create_totp_pending_token(user.id))
+    log_attempt(db, email=email, ip=ip, user_agent=ua, success=True, reason="google")
+    touch_last_seen(user)
     return schemas.LoginResponse(
         access_token=security.create_access_token(user.id),
         refresh_token=security.create_refresh_token(user.id),

@@ -11,6 +11,8 @@ data class LoginResponse(
     val totp_required: Boolean = false,
     val totp_token: String? = null
 )
+data class GoogleLoginIn(val id_token: String, val create: Boolean = false)
+data class GoogleConfigOut(val enabled: Boolean = false, val client_id: String = "")
 data class UserOut(
     val id: String,
     val email: String,

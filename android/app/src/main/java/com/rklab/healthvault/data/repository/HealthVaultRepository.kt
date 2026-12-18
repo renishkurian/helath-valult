@@ -76,6 +76,18 @@ class HealthVaultRepository(
         com.rklab.healthvault.push.DevicePush.sync(appContext.applicationContext as android.app.Application)
     }
 
+    /** Null when the server has no Google client set up (or is too old). */
+    suspend fun googleClientId(): String? =
+        runCatching { api.googleConfig() }.getOrNull()?.takeIf { it.enabled && it.client_id.isNotBlank() }?.client_id
+
+    suspend fun loginWithGoogle(idToken: String, create: Boolean) {
+        val res = api.googleLogin(GoogleLoginIn(idToken, create))
+        if (res.totp_required) throw TotpNeeded(res.totp_token.orEmpty())
+        tokenManager.saveTokens(res.access_token, res.refresh_token)
+        runCatching { me() }
+        com.rklab.healthvault.push.DevicePush.sync(appContext.applicationContext as android.app.Application)
+    }
+
     suspend fun register(email: String, password: String, fullName: String) {
         val res = api.register(RegisterRequest(email, password, fullName))
         tokenManager.saveTokens(res.access_token, res.refresh_token)
