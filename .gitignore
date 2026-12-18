@@ -12,3 +12,8 @@ backend/smoke_storage/
 # Local scratch: holds an API key, never commit
 /test.py
 backend/.venv.broken/
+
+# Android signing keys
+*.jks
+*.keystore
+*.jks.b64

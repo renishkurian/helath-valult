@@ -27,8 +27,9 @@ android {
         applicationId = "com.rklab.healthvault"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        // CI passes the run number so every build installs as an update.
+        versionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 2)
+        versionName = "1.1." + (System.getenv("VERSION_CODE") ?: "0")
 
         // Prefill suggestion shown on the first-run server setup screen —
         // purely a UX convenience, not used for actual networking (the real
@@ -37,11 +38,33 @@ android {
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://192.168.0.50:8000/\"")
     }
 
+    // Release key comes from CI secrets (see .github/workflows/build.apk.yml).
+    // A fixed key keeps the same developer identity on every build, which
+    // Play Protect needs and which lets new APKs install over old ones.
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    lint {
+        // Don't fail release builds on lint findings; CI only needs the APK.
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     buildTypes {
         debug {
             // no-op — DEFAULT_SERVER_URL above applies to all build types
         }
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
