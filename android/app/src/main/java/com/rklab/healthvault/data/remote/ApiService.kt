@@ -127,6 +127,19 @@ interface ApiService {
     @DELETE("cards/{id}")
     suspend fun deleteCard(@Path("id") id: String): Response<Unit>
 
+    @PATCH("cards/{id}")
+    suspend fun updateCard(@Path("id") id: String, @Body body: CardUpdate): CardOut
+
+    @Multipart
+    @POST("cards/{id}/image")
+    suspend fun uploadCardImage(@Path("id") id: String, @Part photo: MultipartBody.Part): CardOut
+
+    @GET("cards/{id}/image")
+    suspend fun downloadCardImage(@Path("id") id: String): ResponseBody
+
+    @DELETE("cards/{id}/image")
+    suspend fun deleteCardImage(@Path("id") id: String): CardOut
+
     // ---------- Documents ----------
     @GET("documents")
     suspend fun listDocuments(
@@ -183,6 +196,9 @@ interface ApiService {
     @GET("documents/{id}")
     suspend fun getDocument(@Path("id") id: String): DocumentOut
 
+    @GET("documents/duplicates")
+    suspend fun documentDuplicates(): List<DuplicateGroup>
+
     @GET("documents/{id}/files")
     suspend fun listDocumentFiles(@Path("id") id: String): List<DocumentFileOut>
 
@@ -230,6 +246,9 @@ interface ApiService {
 
     @DELETE("reminders/{id}")
     suspend fun deleteReminder(@Path("id") id: String): Response<Unit>
+
+    @PATCH("reminders/{id}")
+    suspend fun updateReminder(@Path("id") id: String, @Body body: ReminderUpdate): ReminderOut
 
     // ---------- Search ----------
     @GET("search")
@@ -313,6 +332,10 @@ interface ApiService {
     suspend fun listClaims(@Query("person_id") personId: String): List<ClaimOut>
     @POST("claims")
     suspend fun addClaim(@Body body: ClaimIn): ClaimOut
+    @PATCH("claims/{id}")
+    suspend fun updateClaim(@Path("id") id: String, @Body body: ClaimUpdate): ClaimOut
+    @DELETE("claims/{id}")
+    suspend fun deleteClaim(@Path("id") id: String): Response<Unit>
     @GET("claims/spend")
     suspend fun yearlySpend(@Query("person_id") personId: String, @Query("year") year: Int? = null): SpendOut
 
@@ -327,11 +350,15 @@ interface ApiService {
     suspend fun listGrowth(@Query("person_id") personId: String): List<GrowthOut>
     @POST("growth")
     suspend fun addGrowth(@Body body: GrowthIn): GrowthOut
+    @DELETE("growth/{id}")
+    suspend fun deleteGrowth(@Path("id") id: String): Response<Unit>
 
     @GET("uhids")
     suspend fun listUhids(@Query("person_id") personId: String): List<UhidOut>
     @POST("uhids")
     suspend fun addUhid(@Body body: UhidIn): UhidOut
+    @DELETE("uhids/{id}")
+    suspend fun deleteUhid(@Path("id") id: String): Response<Unit>
 
     @GET("timeline")
     suspend fun timeline(@Query("person_id") personId: String): List<TimelineItem>
@@ -928,6 +955,22 @@ interface ApiService {
     @Streaming
     @GET("expense-analyser/mail-pdfs/{id}/download")
     suspend fun downloadExpenseAnalyserMailPdf(@Path("id") id: String): ResponseBody
+
+    @GET("expense-analyser/mail")
+    suspend fun listMail(
+        @Query("q") q: String? = null,
+        @Query("limit") limit: Int = 25,
+        @Query("page_token") pageToken: String? = null
+    ): MailListOut
+
+    @GET("expense-analyser/mail/{id}")
+    suspend fun getMail(@Path("id") id: String): MailDetailOut
+
+    @POST("expense-analyser/mail-search")
+    suspend fun searchMail(@Body body: MailSearchIn): MailListOut
+
+    @POST("expense-analyser/mail/{id}/reply-draft")
+    suspend fun draftMailReply(@Path("id") id: String, @Body body: MailReplyIn): MailReplyOut
 
     // ---------- Shopping List ----------
     @GET("tracker/summary")

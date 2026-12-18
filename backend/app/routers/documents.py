@@ -12,7 +12,7 @@ from app.config import settings
 from app.deps import get_current_user, get_owned_person, require_owner, require_writer, vault_id, apply_person_visibility, require_vault_unlock_if_needed
 from app import family_access as faccess
 from app.extract import extract_text, parse_lab_readings, enhance_scan, file_sha256
-from sqlalchemy import or_, and_
+from sqlalchemy import and_, func, or_
 
 router = APIRouter(
     prefix="/documents",
@@ -437,26 +437,38 @@ def empty_trash(db: Session = Depends(get_db), current_user: models.User = Depen
 
 @router.get("/duplicates", response_model=list[schemas.DuplicateGroup])
 def list_duplicates(db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
-    files = (
-        db.query(models.DocumentFile)
-        .join(models.Document).join(models.Person)
-        .filter(
+    """Files with identical content in two or more live documents of this vault."""
+    def _scoped(q):
+        return q.join(models.Document, models.Document.id == models.DocumentFile.document_id).join(
+            models.Person, models.Person.id == models.Document.person_id
+        ).filter(
             models.Person.user_id == vault_id(current_user),
             models.DocumentFile.content_hash.isnot(None),
             models.Document.deleted_at.is_(None),
         )
+
+    # Let SQL find repeated hashes; load only those files.
+    dup_hashes = [
+        h for (h,) in _scoped(db.query(models.DocumentFile.content_hash))
+        .group_by(models.DocumentFile.content_hash)
+        .having(func.count(func.distinct(models.DocumentFile.document_id)) > 1)
         .all()
-    )
-    grouped: dict[str, list[models.DocumentFile]] = {}
-    for f in files:
-        grouped.setdefault(f.content_hash, []).append(f)
+    ]
+    if not dup_hashes:
+        return []
+    rows = _scoped(
+        db.query(models.DocumentFile.content_hash, models.DocumentFile.document_id, models.DocumentFile.original_filename)
+    ).filter(models.DocumentFile.content_hash.in_(dup_hashes)).all()
+    grouped: dict[str, list] = {}
+    for h, doc_id, name in rows:
+        grouped.setdefault(h, []).append((doc_id, name))
     return [
         schemas.DuplicateGroup(
             content_hash=h,
-            document_ids=list({f.document_id for f in rows}),
-            filenames=[f.original_filename for f in rows],
+            document_ids=list(dict.fromkeys(d for d, _ in items)),
+            filenames=[n for _, n in items],
         )
-        for h, rows in grouped.items() if len(rows) > 1
+        for h, items in grouped.items()
     ]
 
 

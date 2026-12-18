@@ -12,6 +12,8 @@ from app.deps import get_current_user, get_owned_person, require_owner, vault_id
 
 router = APIRouter(tags=["health"])
 
+CLAIM_STATUSES = ("draft", "submitted", "approved", "rejected", "paid")
+
 
 def _owned_person_row(model, item_id: str, db: Session, current_user: models.User):
     """Load a person-scoped care row only if it belongs to this vault (self or family)."""
@@ -152,6 +154,8 @@ def list_claims(person_id: str, db: Session = Depends(get_db), current_user: mod
 def add_claim(body: schemas.ClaimIn, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     require_owner(current_user)
     get_owned_person(body.person_id, db, current_user)
+    if body.status not in CLAIM_STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown claim status")
     row = models.Claim(**body.model_dump())
     db.add(row)
     db.commit()
@@ -160,17 +164,25 @@ def add_claim(body: schemas.ClaimIn, db: Session = Depends(get_db), current_user
 
 
 @router.patch("/claims/{item_id}", response_model=schemas.ClaimOut)
-def update_claim(item_id: str, body: schemas.ClaimIn, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+def update_claim(item_id: str, body: schemas.ClaimUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
     require_owner(current_user)
-    row = db.query(models.Claim).filter(models.Claim.id == item_id).first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Not found")
-    get_owned_person(row.person_id, db, current_user)
-    for k, v in body.model_dump(exclude_unset=True).items():
+    row = _owned_person_row(models.Claim, item_id, db, current_user)
+    data = body.model_dump(exclude_unset=True)
+    if "status" in data and data["status"] not in CLAIM_STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown claim status")
+    for k, v in data.items():
         setattr(row, k, v)
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.delete("/claims/{item_id}", status_code=204)
+def delete_claim(item_id: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    require_owner(current_user)
+    row = _owned_person_row(models.Claim, item_id, db, current_user)
+    db.delete(row)
+    db.commit()
 
 
 @router.get("/claims/spend", response_model=schemas.SpendOut)

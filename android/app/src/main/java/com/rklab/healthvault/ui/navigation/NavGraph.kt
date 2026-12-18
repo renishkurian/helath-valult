@@ -45,6 +45,8 @@ import com.rklab.healthvault.ui.screens.expense.ExpenseAnalyserInboxScreen
 import com.rklab.healthvault.ui.screens.expense.ExpenseAnalyserInsightsScreen
 import com.rklab.healthvault.ui.screens.expense.ExpenseAnalyserSettingsScreen
 import com.rklab.healthvault.ui.screens.expense.ExpenseAnalyserSyncLogScreen
+import com.rklab.healthvault.ui.screens.expense.ExpenseMailDetailScreen
+import com.rklab.healthvault.ui.screens.expense.ExpenseMailScreen
 import com.rklab.healthvault.ui.screens.finance.*
 import com.rklab.healthvault.ui.screens.locker.*
 import com.rklab.healthvault.ui.screens.diary.*
@@ -123,6 +125,9 @@ private object Routes {
     const val EXPENSE_INSIGHTS = "expense_insights"
     const val EXPENSE_LOG = "expense_log"
     const val EXPENSE_SETTINGS = "expense_settings"
+    const val EXPENSE_MAIL = "expense_mail"
+    const val EXPENSE_MAIL_DETAIL = "expense_mail/{messageId}"
+    const val DOC_DUPLICATES = "doc_duplicates"
     const val TRACKER = "tracker"
     const val TRACKER_FRIENDS = "tracker_friends"
     const val TRACKER_CATALOG = "tracker_catalog"
@@ -496,7 +501,8 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     onOpenShareHistory = { navController.navigate(Routes.SHARES) },
                     onOpenModules = { navController.navigate(Routes.MODULES) { popUpTo(Routes.MODULES) { inclusive = false } } },
                     onScanQr = { navController.navigate(Routes.QR_SCAN) },
-                    onOpenHealthTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DOCUMENTS)) }
+                    onOpenHealthTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DOCUMENTS)) },
+                    onOpenDuplicates = { navController.navigate(Routes.DOC_DUPLICATES) }
                 )
             }
 
@@ -814,7 +820,32 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             composable(Routes.EXPENSE) {
                 ExpenseAnalyserInboxScreen(
                     repository = repository,
-                    onOpenModules = { navController.navigate(Routes.MODULES) }
+                    onOpenModules = { navController.navigate(Routes.MODULES) },
+                    onOpenMail = { navController.navigate(Routes.EXPENSE_MAIL) }
+                )
+            }
+            composable(Routes.EXPENSE_MAIL) {
+                ExpenseMailScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenMail = { id -> navController.navigate("expense_mail/" + android.net.Uri.encode(id)) }
+                )
+            }
+            composable(
+                Routes.EXPENSE_MAIL_DETAIL,
+                arguments = listOf(navArgument("messageId") { type = NavType.StringType })
+            ) { entry ->
+                ExpenseMailDetailScreen(
+                    repository = repository,
+                    messageId = entry.arguments?.getString("messageId").orEmpty(),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(Routes.DOC_DUPLICATES) {
+                com.rklab.healthvault.ui.screens.documents.DuplicatesScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenDocument = { id -> navController.navigate(Routes.viewer(id, null)) }
                 )
             }
             composable(Routes.EXPENSE_INSIGHTS) {

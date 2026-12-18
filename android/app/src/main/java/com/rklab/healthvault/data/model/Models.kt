@@ -149,7 +149,19 @@ data class CardOut(
     val valid_till: String?,
     val patient_id: String?,
     val notes: String?,
-    val created_at: String
+    val created_at: String,
+    val has_image: Boolean = false
+)
+
+/** PATCH body: null fields are left out by Gson, so only changed fields are sent. */
+data class CardUpdate(
+    val hospital_name: String? = null,
+    val ward: String? = null,
+    val blood_group: String? = null,
+    val valid_from: String? = null,
+    val valid_till: String? = null,
+    val patient_id: String? = null,
+    val notes: String? = null
 )
 
 data class CardCreate(
@@ -345,6 +357,14 @@ data class ReminderOut(
     val is_active: Boolean
 )
 
+data class ReminderUpdate(
+    val title: String? = null,
+    val description: String? = null,
+    val remind_at: String? = null,
+    val repeat_rule: RepeatRule? = null,
+    val is_active: Boolean? = null
+)
+
 data class ReminderCreate(
     val person_id: String,
     val document_id: String? = null,
@@ -417,11 +437,17 @@ data class VisitOut(
 
 data class ClaimIn(
     val person_id: String, val insurer: String? = null, val claim_number: String? = null,
-    val amount: String? = null, val status: String = "draft", val submitted_on: String? = null
+    val amount: String? = null, val status: String = "draft", val submitted_on: String? = null,
+    val notes: String? = null
+)
+data class ClaimUpdate(
+    val insurer: String? = null, val claim_number: String? = null, val amount: String? = null,
+    val status: String? = null, val submitted_on: String? = null, val notes: String? = null
 )
 data class ClaimOut(
     val id: String, val person_id: String, val insurer: String?, val claim_number: String?,
-    val amount: String?, val status: String, val submitted_on: String?, val created_at: String
+    val amount: String?, val status: String, val submitted_on: String?, val created_at: String,
+    val notes: String? = null
 )
 
 data class DoctorIn(
@@ -1809,4 +1835,43 @@ data class FinanceRuleOut(
     val category_name: String? = null,
     val txn_type: String? = null,
     val payee: String? = null
+)
+
+// ---------- documents: duplicates ----------
+data class DuplicateGroup(
+    val content_hash: String,
+    val document_ids: List<String> = emptyList(),
+    val filenames: List<String> = emptyList()
+)
+
+// ---------- expense analyser: mail ----------
+data class MailItemOut(
+    val id: String? = null,
+    val thread_id: String? = null,
+    val subject: String? = null,
+    val from_addr: String? = null,
+    val received_at: String? = null,
+    val snippet: String? = null
+)
+data class MailListOut(
+    val items: List<MailItemOut> = emptyList(),
+    val next_page_token: String? = null,
+    val query: String? = null,
+    val asked: String? = null
+)
+data class MailDetailOut(
+    val id: String? = null,
+    val subject: String? = null,
+    val from_addr: String? = null,
+    val received_at: String? = null,
+    val snippet: String? = null,
+    val text: String? = null
+)
+data class MailSearchIn(val question: String, val limit: Int = 25)
+data class MailReplyIn(val instructions: String? = null)
+data class MailReplyOut(
+    val message_id: String,
+    val subject: String? = null,
+    val from_addr: String? = null,
+    val reply: String
 )

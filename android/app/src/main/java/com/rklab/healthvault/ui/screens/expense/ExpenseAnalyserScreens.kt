@@ -115,7 +115,8 @@ private fun adminUrl(repository: HealthVaultRepository, path: String): String {
 @Composable
 fun ExpenseAnalyserInboxScreen(
     repository: HealthVaultRepository,
-    onOpenModules: () -> Unit
+    onOpenModules: () -> Unit,
+    onOpenMail: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -160,6 +161,7 @@ fun ExpenseAnalyserInboxScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onOpenModules) { Text("Modules", color = InkSoft) }
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = onOpenMail) { Text("Mail", color = Navy) }
             TextButton(
                 onClick = {
                     scope.launch {

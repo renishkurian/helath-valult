@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
@@ -64,7 +65,8 @@ fun SettingsScreen(
     onOpenShareHistory: () -> Unit,
     onOpenModules: () -> Unit = {},
     onScanQr: () -> Unit = {},
-    onOpenHealthTrash: () -> Unit = {}
+    onOpenHealthTrash: () -> Unit = {},
+    onOpenDuplicates: () -> Unit = {}
 ) {
     val viewModel: ServerSetupViewModel = viewModel(factory = ViewModelFactory(repository))
     val state by viewModel.state.collectAsState()
@@ -572,6 +574,8 @@ fun SettingsScreen(
             SettingsAction(Icons.Outlined.History, "View activity log", onClick = onOpenAuditLog)
             Spacer(Modifier.height(8.dp))
             SettingsAction(Icons.Outlined.Delete, "Deleted health documents", onClick = onOpenHealthTrash)
+            Spacer(Modifier.height(8.dp))
+            SettingsAction(Icons.Outlined.ContentCopy, "Find duplicate documents", onClick = onOpenDuplicates)
         }
 
         Spacer(Modifier.height(22.dp))

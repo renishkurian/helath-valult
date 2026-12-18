@@ -3,6 +3,7 @@ package com.rklab.healthvault.ui.screens.reminders
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rklab.healthvault.data.model.ReminderOut
+import com.rklab.healthvault.data.model.ReminderUpdate
 import com.rklab.healthvault.data.model.RepeatRule
 import com.rklab.healthvault.data.repository.HealthVaultRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,20 @@ class RemindersViewModel(private val repository: HealthVaultRepository) : ViewMo
                 _state.value = _state.value.copy(saving = false)
                 load()
                 onCreated(created)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(saving = false, error = "Couldn't save reminder.")
+            }
+        }
+    }
+
+    fun updateReminder(id: String, body: ReminderUpdate, onUpdated: (ReminderOut) -> Unit) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(saving = true, error = null)
+            try {
+                val updated = repository.updateReminder(id, body)
+                _state.value = _state.value.copy(saving = false)
+                load()
+                onUpdated(updated)
             } catch (e: Exception) {
                 _state.value = _state.value.copy(saving = false, error = "Couldn't save reminder.")
             }

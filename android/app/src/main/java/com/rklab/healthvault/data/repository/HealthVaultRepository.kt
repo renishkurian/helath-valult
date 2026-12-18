@@ -154,21 +154,27 @@ class HealthVaultRepository(
     suspend fun revokeSharePack(id: String) = api.revokeSharePack(id)
     suspend fun listMedicines(personId: String) = api.listMedicines(personId)
     suspend fun addMedicine(body: MedicineIn) = api.addMedicine(body)
-    suspend fun deleteMedicine(id: String) = api.deleteMedicine(id)
+    suspend fun deleteMedicine(id: String) = api.deleteMedicine(id).requireOk()
     suspend fun listVaccinations(personId: String) = api.listVaccinations(personId)
     suspend fun addVaccination(body: VaccinationIn) = api.addVaccination(body)
+    suspend fun deleteVaccination(id: String) = api.deleteVaccination(id).requireOk()
     suspend fun listVisits(personId: String) = api.listVisits(personId)
     suspend fun addVisit(body: VisitIn) = api.addVisit(body)
+    suspend fun deleteVisit(id: String) = api.deleteVisit(id).requireOk()
     suspend fun listClaims(personId: String) = api.listClaims(personId)
     suspend fun addClaim(body: ClaimIn) = api.addClaim(body)
+    suspend fun updateClaim(id: String, body: ClaimUpdate) = api.updateClaim(id, body)
+    suspend fun deleteClaim(id: String) = api.deleteClaim(id).requireOk()
     suspend fun yearlySpend(personId: String) = api.yearlySpend(personId)
     suspend fun listDoctors() = api.listDoctors()
     suspend fun addDoctor(body: DoctorIn) = api.addDoctor(body)
     suspend fun deleteDoctor(id: String) = api.deleteDoctor(id)
     suspend fun listGrowth(personId: String) = api.listGrowth(personId)
     suspend fun addGrowth(body: GrowthIn) = api.addGrowth(body)
+    suspend fun deleteGrowth(id: String) = api.deleteGrowth(id).requireOk()
     suspend fun listUhids(personId: String) = api.listUhids(personId)
     suspend fun addUhid(body: UhidIn) = api.addUhid(body)
+    suspend fun deleteUhid(id: String) = api.deleteUhid(id).requireOk()
     suspend fun timeline(personId: String) = api.timeline(personId)
     suspend fun storageStats() = api.storageStats()
     suspend fun googleDriveStatus() = api.googleDriveStatus()
@@ -588,7 +594,27 @@ class HealthVaultRepository(
         return card
     }
 
-    suspend fun deleteCard(id: String) = api.deleteCard(id)
+    suspend fun deleteCard(id: String) = api.deleteCard(id).requireOk()
+
+    suspend fun updateCard(id: String, body: CardUpdate): CardOut {
+        val card = api.updateCard(id, body)
+        db.cardDao().upsertAll(listOf(card.toEntity()))
+        return card
+    }
+
+    suspend fun uploadCardImage(id: String, file: File, mime: String = "image/jpeg"): CardOut {
+        val part = MultipartBody.Part.createFormData("photo", file.name, file.asRequestBody(mime.toMediaTypeOrNull()))
+        return api.uploadCardImage(id, part)
+    }
+
+    suspend fun downloadCardImage(id: String, destination: File): File {
+        api.downloadCardImage(id).byteStream().use { input ->
+            destination.outputStream().use { output -> input.copyTo(output) }
+        }
+        return destination
+    }
+
+    suspend fun deleteCardImage(id: String) = api.deleteCardImage(id)
 
     // ---------- Documents ----------
 
@@ -755,6 +781,7 @@ class HealthVaultRepository(
         api.labTrends(personId, metric)
 
     suspend fun getDocument(id: String): DocumentOut = api.getDocument(id)
+    suspend fun documentDuplicates() = api.documentDuplicates()
 
     suspend fun downloadDocumentFile(documentId: String, fileId: String, destination: File): File {
         val body = api.downloadDocumentFile(documentId, fileId)
@@ -797,6 +824,12 @@ class HealthVaultRepository(
         remindAtIso: String, repeatRule: RepeatRule, documentId: String? = null
     ): ReminderOut {
         val reminder = api.addReminder(ReminderCreate(personId, documentId, title, description, remindAtIso, repeatRule))
+        db.reminderDao().upsertAll(listOf(reminder.toEntity()))
+        return reminder
+    }
+
+    suspend fun updateReminder(id: String, body: ReminderUpdate): ReminderOut {
+        val reminder = api.updateReminder(id, body)
         db.reminderDao().upsertAll(listOf(reminder.toEntity()))
         return reminder
     }
@@ -924,6 +957,10 @@ class HealthVaultRepository(
 
     // ---------- Expense Analyser ----------
     suspend fun expenseAnalyserStatus() = api.expenseAnalyserStatus()
+    suspend fun listMail(q: String? = null, pageToken: String? = null) = api.listMail(q, 25, pageToken)
+    suspend fun getMail(id: String) = api.getMail(id)
+    suspend fun searchMail(question: String) = api.searchMail(MailSearchIn(question))
+    suspend fun draftMailReply(id: String, instructions: String?) = api.draftMailReply(id, MailReplyIn(instructions))
     suspend fun listExpenseAnalyserItems(
         status: String? = null,
         statuses: String? = null,

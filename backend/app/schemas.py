@@ -507,6 +507,18 @@ class ClaimIn(BaseModel):
     notes: Optional[str] = None
 
 
+class ClaimUpdate(BaseModel):
+    """Edit a claim. The person can't be changed (that would bypass ownership checks)."""
+    visit_id: Optional[str] = None
+    document_id: Optional[str] = None
+    insurer: Optional[str] = None
+    claim_number: Optional[str] = None
+    amount: Optional[str] = None
+    status: Optional[str] = None
+    submitted_on: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class ClaimOut(BaseModel):
     id: str
     person_id: str
