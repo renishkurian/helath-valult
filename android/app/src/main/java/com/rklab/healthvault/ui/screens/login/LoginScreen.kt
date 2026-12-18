@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -192,6 +193,7 @@ fun LoginScreen(
                         value = fullName,
                         onValueChange = { fullName = it },
                         label = "Full name",
+                        placeholder = "Your name",
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
@@ -206,6 +208,7 @@ fun LoginScreen(
                         value = email,
                         onValueChange = { email = it },
                         label = "Email",
+                        placeholder = "you@example.com",
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
@@ -217,6 +220,7 @@ fun LoginScreen(
                         value = password,
                         onValueChange = { password = it },
                         label = if (isRegisterMode) "Password (min 8)" else "Password",
+                        placeholder = "Your password",
                         modifier = Modifier.focusRequester(passwordFocus),
                         visualTransformation = if (passwordVisible) {
                             VisualTransformation.None
@@ -247,6 +251,7 @@ fun LoginScreen(
                         value = totpCode,
                         onValueChange = { totpCode = it.filter(Char::isDigit).take(6) },
                         label = "Authenticator code",
+                        placeholder = "6-digit code",
                         modifier = Modifier.focusRequester(totpFocus),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.NumberPassword,
@@ -414,6 +419,7 @@ private fun UnderlineField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    placeholder: String? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -425,8 +431,15 @@ private fun UnderlineField(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // Label sits above its field so it's clear which line it belongs to.
+        Text(
+            label,
+            color = labelColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
@@ -446,20 +459,21 @@ private fun UnderlineField(
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                interactionSource = interaction
+                interactionSource = interaction,
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(placeholder, color = LoginFaint.copy(alpha = 0.6f), fontSize = 16.sp)
+                        }
+                        inner()
+                    }
+                }
             )
             if (trailing != null) trailing()
         }
         HorizontalDivider(
-            thickness = 1.dp,
-            color = if (focused) HubTeal.copy(alpha = 0.55f) else LoginLine
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            label,
-            color = labelColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            thickness = if (focused) 2.dp else 1.dp,
+            color = if (focused) HubTeal else LoginLine
         )
     }
 }
