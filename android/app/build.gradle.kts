@@ -41,14 +41,14 @@ android {
     // Release key comes from CI secrets (see .github/workflows/build.apk.yml).
     // A fixed key keeps the same developer identity on every build, which
     // Play Protect needs and which lets new APKs install over old ones.
-    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
     signingConfigs {
         if (keystorePath != null && file(keystorePath).exists()) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim()
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim()
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.trim()
             }
         }
     }
