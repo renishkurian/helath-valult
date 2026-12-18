@@ -35,7 +35,7 @@ android {
         // purely a UX convenience, not used for actual networking (the real
         // base URL is configured in-app and stored on-device; see
         // ServerConfigManager / DynamicBaseUrlInterceptor).
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://192.168.0.50:8000/\"")
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://bucket.rklab.online/\"")
     }
 
     // Release key comes from CI secrets (see .github/workflows/build.apk.yml).

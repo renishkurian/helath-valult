@@ -1,6 +1,7 @@
 package com.rklab.healthvault.data
 
 import android.content.Context
+import com.rklab.healthvault.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -8,7 +9,7 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * Holds the user-configured server base URL (e.g. "http://192.168.0.50:8000/"
+ * Holds the user-configured server base URL (e.g. "https://bucket.rklab.online/"
  * or "https://marketmind.rklab.online/health-vault-api/"), set from the
  * in-app server setup screen — same idea as Immich's "configure server"
  * flow. Stored in plain SharedPreferences (synchronous, and not sensitive —
@@ -18,6 +19,13 @@ import java.util.concurrent.TimeUnit
 class ServerConfigManager(context: Context) {
 
     private val prefs = context.getSharedPreferences("healthvault_server_config", Context.MODE_PRIVATE)
+
+    init {
+        // Installs that kept the old built-in LAN default move to the public server.
+        if (prefs.getString(KEY_URL, null) == OLD_DEFAULT_URL) {
+            prefs.edit().putString(KEY_URL, BuildConfig.DEFAULT_SERVER_URL).apply()
+        }
+    }
 
     fun getServerUrl(): String? = prefs.getString(KEY_URL, null)
 
@@ -31,11 +39,17 @@ class ServerConfigManager(context: Context) {
         prefs.edit().remove(KEY_URL).apply()
     }
 
-    /** Ensures a scheme and a trailing slash, e.g. "192.168.0.50:8000" -> "http://192.168.0.50:8000/" */
+    /**
+     * Ensures a scheme and a trailing slash. A bare domain gets https
+     * ("bucket.rklab.online" -> "https://bucket.rklab.online/"); a LAN IP or
+     * localhost gets http ("192.168.0.50:8000" -> "http://192.168.0.50:8000/").
+     */
     fun normalize(input: String): String {
         var url = input.trim()
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            url = "http://$url"
+            val host = url.substringBefore('/').substringBefore(':')
+            val local = host == "localhost" || host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) || host.endsWith(".local")
+            url = (if (local) "http://" else "https://") + url
         }
         if (!url.endsWith("/")) url += "/"
         return url
@@ -66,5 +80,6 @@ class ServerConfigManager(context: Context) {
 
     companion object {
         private const val KEY_URL = "server_base_url"
+        private const val OLD_DEFAULT_URL = "http://192.168.0.50:8000/"
     }
 }
