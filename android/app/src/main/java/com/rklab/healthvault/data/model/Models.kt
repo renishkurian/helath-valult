@@ -1875,3 +1875,88 @@ data class MailReplyOut(
     val from_addr: String? = null,
     val reply: String
 )
+
+// ---------- Today summary (GET /dashboard/summary) ----------
+data class AttentionItem(
+    val severity: String = "info",   // high | medium | info
+    val module: String = "",
+    val title: String = "",
+    val detail: String? = null,
+    val target: String? = null       // care | cards | documents | budgets | emi | todo | expense
+)
+data class SummaryReminder(val id: String, val title: String, val person: String? = null, val at: String? = null)
+data class SummaryHealth(
+    val locked: Boolean = false,
+    val people: Int = 0,
+    val reminders_today: List<SummaryReminder> = emptyList(),
+    val upcoming_reminders: List<SummaryReminder> = emptyList(),
+    val overdue_vaccines: List<Map<String, Any?>> = emptyList(),
+    val due_vaccines: List<Map<String, Any?>> = emptyList(),
+    val low_medicines: List<Map<String, Any?>> = emptyList(),
+    val expiring: List<Map<String, Any?>> = emptyList()
+)
+data class SummaryMoney(
+    val month: String = "",
+    val income: Double = 0.0,
+    val expense: Double = 0.0,
+    val net: Double = 0.0,
+    val prev_expense: Double = 0.0,
+    val budget_total: Double = 0.0,
+    val budget_spent: Double = 0.0,
+    val upcoming_payments: List<Map<String, Any?>> = emptyList()
+)
+data class SummaryTasks(val open: Int = 0, val overdue_count: Int = 0, val due_today_count: Int = 0)
+data class SummaryExpense(val pending_review: Int = 0)
+data class DashboardSummary(
+    val first_name: String = "",
+    val local_date: String = "",
+    val modules: List<String> = emptyList(),
+    val health: SummaryHealth? = null,
+    val money: SummaryMoney? = null,
+    val tasks: SummaryTasks? = null,
+    val expense: SummaryExpense? = null,
+    val attention: List<AttentionItem> = emptyList(),
+    val unread_reports: Int = 0
+)
+
+// ---------- Reporting agent ----------
+data class ReportOut(
+    val id: String,
+    val kind: String,          // daily | weekly | alert
+    val title: String,
+    val body: String,
+    val created_at: String,
+    val read: Boolean = false
+)
+data class ReportSettingsOut(
+    val enabled: Boolean = true,
+    val daily: Boolean = true,
+    val daily_hour: Int = 8,
+    val weekly: Boolean = true,
+    val weekly_day: Int = 6,
+    val alerts: Boolean = true,
+    val push: Boolean = true,
+    val telegram: Boolean = false,
+    val email: Boolean = false,
+    val ai_summary: Boolean = false,
+    val tz_offset_min: Int = 330,
+    val telegram_available: Boolean = false,
+    val email_available: Boolean = false,
+    val ai_available: Boolean = false,
+    val last_daily_on: String? = null
+)
+/** PUT body: nulls are left out by Gson, so only changed settings are sent. */
+data class ReportSettingsIn(
+    val enabled: Boolean? = null,
+    val daily: Boolean? = null,
+    val daily_hour: Int? = null,
+    val weekly: Boolean? = null,
+    val weekly_day: Int? = null,
+    val alerts: Boolean? = null,
+    val push: Boolean? = null,
+    val telegram: Boolean? = null,
+    val email: Boolean? = null,
+    val ai_summary: Boolean? = null,
+    val tz_offset_min: Int? = null
+)
+data class ReportRunIn(val kind: String = "daily", val deliver: Boolean = false)

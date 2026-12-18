@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -129,16 +130,22 @@ fun ModulePickerScreen(
     onTodo: () -> Unit = {},
     onSettings: () -> Unit,
     onScanQr: () -> Unit = {},
-    onVaultHealth: () -> Unit = {}
+    onVaultHealth: () -> Unit = {},
+    onOpenTarget: (String) -> Unit = {},
+    onOpenReports: () -> Unit = {}
 ) {
     val viewModel: ModulePickerViewModel = viewModel(factory = ViewModelFactory(repository))
     val state by viewModel.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val reduceMotion = rememberReducedMotion()
+    var todayRefresh by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refresh()
+                todayRefresh++
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -173,6 +180,13 @@ fun ModulePickerScreen(
                 )
                 Spacer(Modifier.height(16.dp))
             }
+            TodayPanel(
+                repository = repository,
+                refreshKey = todayRefresh,
+                onOpenTarget = onOpenTarget,
+                onOpenReports = onOpenReports
+            )
+            Spacer(Modifier.height(20.dp))
             VaultHealthHero(
                 state = state,
                 onClick = onVaultHealth

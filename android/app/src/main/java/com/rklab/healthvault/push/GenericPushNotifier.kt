@@ -13,11 +13,12 @@ import com.rklab.healthvault.MainActivity
 
 /** Fallback tray notification for data-only FCM messages without a typed handler. */
 object GenericPushNotifier {
-    fun show(context: Context, title: String, body: String) {
+    fun show(context: Context, title: String, body: String, openReports: Boolean = false) {
         val open = PendingIntent.getActivity(
             context,
             (title + body).hashCode(),
             Intent(context, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_REPORTS, openReports)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

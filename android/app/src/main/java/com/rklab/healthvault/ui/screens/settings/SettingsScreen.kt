@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
@@ -66,7 +67,8 @@ fun SettingsScreen(
     onOpenModules: () -> Unit = {},
     onScanQr: () -> Unit = {},
     onOpenHealthTrash: () -> Unit = {},
-    onOpenDuplicates: () -> Unit = {}
+    onOpenDuplicates: () -> Unit = {},
+    onOpenReports: () -> Unit = {}
 ) {
     val viewModel: ServerSetupViewModel = viewModel(factory = ViewModelFactory(repository))
     val state by viewModel.state.collectAsState()
@@ -576,6 +578,8 @@ fun SettingsScreen(
             SettingsAction(Icons.Outlined.Delete, "Deleted health documents", onClick = onOpenHealthTrash)
             Spacer(Modifier.height(8.dp))
             SettingsAction(Icons.Outlined.ContentCopy, "Find duplicate documents", onClick = onOpenDuplicates)
+            Spacer(Modifier.height(8.dp))
+            SettingsAction(Icons.Outlined.NotificationsActive, "Reports & alerts (reporting agent)", onClick = onOpenReports)
         }
 
         Spacer(Modifier.height(22.dp))

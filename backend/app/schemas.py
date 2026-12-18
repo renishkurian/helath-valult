@@ -2289,3 +2289,51 @@ class TodoTaskOut(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ---------- reporting agent ----------
+class ReportOut(BaseModel):
+    id: str
+    kind: str
+    title: str
+    body: str
+    created_at: datetime
+    read: bool = False
+
+
+class ReportSettingsOut(BaseModel):
+    enabled: bool = True
+    daily: bool = True
+    daily_hour: int = 8
+    weekly: bool = True
+    weekly_day: int = 6
+    alerts: bool = True
+    push: bool = True
+    telegram: bool = False
+    email: bool = False
+    ai_summary: bool = False
+    tz_offset_min: int = 330
+    telegram_available: bool = False
+    email_available: bool = False
+    ai_available: bool = False
+    last_daily_on: Optional[str] = None
+    last_weekly_on: Optional[str] = None
+
+
+class ReportSettingsIn(BaseModel):
+    enabled: Optional[bool] = None
+    daily: Optional[bool] = None
+    daily_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    weekly: Optional[bool] = None
+    weekly_day: Optional[int] = Field(default=None, ge=0, le=6)
+    alerts: Optional[bool] = None
+    push: Optional[bool] = None
+    telegram: Optional[bool] = None
+    email: Optional[bool] = None
+    ai_summary: Optional[bool] = None
+    tz_offset_min: Optional[int] = Field(default=None, ge=-720, le=840)
+
+
+class ReportRunIn(BaseModel):
+    kind: str = "daily"   # daily | weekly | alerts
+    deliver: bool = False

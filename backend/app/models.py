@@ -1605,3 +1605,46 @@ class TodoTask(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+
+
+class ReportSettings(Base):
+    """Per-login settings for the reporting agent (daily/weekly digests and alerts)."""
+    __tablename__ = "report_settings"
+    user_id = Column(String(32), ForeignKey("users.id"), primary_key=True)
+    enabled = Column(Boolean, default=True, nullable=False)
+    daily = Column(Boolean, default=True, nullable=False)
+    daily_hour = Column(Integer, default=8, nullable=False)          # local hour 0-23
+    weekly = Column(Boolean, default=True, nullable=False)
+    weekly_day = Column(Integer, default=6, nullable=False)          # 0=Mon … 6=Sun
+    alerts = Column(Boolean, default=True, nullable=False)
+    push = Column(Boolean, default=True, nullable=False)
+    telegram = Column(Boolean, default=False, nullable=False)
+    email = Column(Boolean, default=False, nullable=False)
+    ai_summary = Column(Boolean, default=False, nullable=False)      # opt-in: sends a summary to the vault's AI provider
+    tz_offset_min = Column(Integer, default=330, nullable=False)     # minutes east of UTC (IST default)
+    last_daily_on = Column(String(10), nullable=True)                # local date of last daily digest
+    last_weekly_on = Column(String(10), nullable=True)
+    last_alert_check_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Report(Base):
+    """A report produced by the agent (or on demand), kept so the app can show history."""
+    __tablename__ = "reports"
+    id = Column(String(32), primary_key=True, default=gen_id)
+    user_id = Column(String(32), ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False, index=True)            # daily | weekly | alert
+    title = Column(String(255), nullable=False)
+    body = Column(Text, nullable=False)
+    data_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    read_at = Column(DateTime, nullable=True)
+
+
+class ReportAlertSeen(Base):
+    """Alert keys already reported, so each condition notifies once."""
+    __tablename__ = "report_alert_seen"
+    id = Column(String(32), primary_key=True, default=gen_id)
+    user_id = Column(String(32), ForeignKey("users.id"), nullable=False, index=True)
+    key = Column(String(200), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

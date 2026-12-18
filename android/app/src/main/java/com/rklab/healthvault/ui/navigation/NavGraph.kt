@@ -128,6 +128,8 @@ private object Routes {
     const val EXPENSE_MAIL = "expense_mail"
     const val EXPENSE_MAIL_DETAIL = "expense_mail/{messageId}"
     const val DOC_DUPLICATES = "doc_duplicates"
+    const val REPORTS = "reports"
+    const val REPORT_SETTINGS = "report_settings"
     const val TRACKER = "tracker"
     const val TRACKER_FRIENDS = "tracker_friends"
     const val TRACKER_CATALOG = "tracker_catalog"
@@ -255,7 +257,12 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     }
                     navController.navigate(Routes.vaultSends())
                 }
-                delay(2_000)
+                if (app.pendingOpenReports) {
+                    app.pendingOpenReports = false
+                    navController.navigate(Routes.REPORTS) { launchSingleTop = true }
+                }
+                // Login approvals and share requests also arrive by push; this is the fallback.
+                delay(10_000)
             }
         }
     }
@@ -502,7 +509,8 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     onOpenModules = { navController.navigate(Routes.MODULES) { popUpTo(Routes.MODULES) { inclusive = false } } },
                     onScanQr = { navController.navigate(Routes.QR_SCAN) },
                     onOpenHealthTrash = { navController.navigate(Routes.moduleTrash(TrashKind.DOCUMENTS)) },
-                    onOpenDuplicates = { navController.navigate(Routes.DOC_DUPLICATES) }
+                    onOpenDuplicates = { navController.navigate(Routes.DOC_DUPLICATES) },
+                    onOpenReports = { navController.navigate(Routes.REPORTS) }
                 )
             }
 
@@ -595,7 +603,40 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                             popUpTo(Routes.MODULES) { inclusive = false; saveState = true }
                             launchSingleTop = true
                         }
+                    },
+                    onOpenReports = { navController.navigate(Routes.REPORTS) },
+                    onOpenTarget = { target ->
+                        // Open the module first so Back lands on its home, then the screen.
+                        fun module(route: String) = navController.navigate(route) {
+                            popUpTo(Routes.MODULES) { inclusive = false; saveState = true }
+                            launchSingleTop = true
+                        }
+                        when (target) {
+                            "health", "documents", "cards" -> module(Routes.HOME)
+                            "care" -> { module(Routes.HOME); navController.navigate(Routes.CARE) }
+                            "reminders" -> { module(Routes.HOME); navController.navigate(Routes.REMINDERS) }
+                            "finance" -> module(Routes.FINANCE)
+                            "finance_add" -> { module(Routes.FINANCE); navController.navigate(Routes.financeAdd()) }
+                            "budgets" -> { module(Routes.FINANCE); navController.navigate(Routes.FINANCE_BUDGETS) }
+                            "emi" -> { module(Routes.FINANCE); navController.navigate(Routes.FINANCE_EMI) }
+                            "todo" -> module(Routes.TODO)
+                            "expense" -> module(Routes.EXPENSE)
+                            "ai" -> module(Routes.AI)
+                        }
                     }
+                )
+            }
+            composable(Routes.REPORTS) {
+                com.rklab.healthvault.ui.screens.reports.ReportsScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate(Routes.REPORT_SETTINGS) }
+                )
+            }
+            composable(Routes.REPORT_SETTINGS) {
+                com.rklab.healthvault.ui.screens.reports.ReportSettingsScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

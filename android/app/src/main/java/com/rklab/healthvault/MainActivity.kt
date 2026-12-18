@@ -165,12 +165,16 @@ class MainActivity : FragmentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_VAULT_SENDS, false) == true) {
             app.pendingOpenVaultSends = true
         }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_REPORTS, false) == true) {
+            app.pendingOpenReports = true
+        }
     }
 
     companion object {
         const val EXTRA_QUICK_ADD = "quick_add"
         const val EXTRA_OPEN_CARE = "open_care"
         const val EXTRA_OPEN_VAULT_SENDS = "open_vault_sends"
+        const val EXTRA_OPEN_REPORTS = "open_reports"
     }
 
     enum class AuthState { Checking, Pin, Authenticated }

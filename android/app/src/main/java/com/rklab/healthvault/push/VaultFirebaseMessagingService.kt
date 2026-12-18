@@ -86,6 +86,11 @@ class VaultFirebaseMessagingService : FirebaseMessagingService() {
                     app, id, title, body, remindAt, repeat
                 )
             }
+            "report" -> {
+                // Daily / weekly digest or alert from the server's reporting agent.
+                val title = data["title"].orEmpty().ifBlank { "Vault Hub report" }
+                GenericPushNotifier.show(app, title, data["body"].orEmpty(), openReports = true)
+            }
             "reminder_cancel" -> {
                 val id = data["id"].orEmpty()
                 if (id.isNotBlank()) {

@@ -196,6 +196,31 @@ interface ApiService {
     @GET("documents/{id}")
     suspend fun getDocument(@Path("id") id: String): DocumentOut
 
+    // ---------- Today + reporting agent ----------
+    @GET("dashboard/summary")
+    suspend fun dashboardSummary(): DashboardSummary
+
+    @GET("reports")
+    suspend fun listReports(@Query("limit") limit: Int = 50): List<ReportOut>
+
+    @GET("reports/settings")
+    suspend fun reportSettings(): ReportSettingsOut
+
+    @PUT("reports/settings")
+    suspend fun updateReportSettings(@Body body: ReportSettingsIn): ReportSettingsOut
+
+    @POST("reports/run")
+    suspend fun runReport(@Body body: ReportRunIn): Response<ReportOut>
+
+    @POST("reports/{id}/read")
+    suspend fun markReportRead(@Path("id") id: String): ReportOut
+
+    @POST("reports/read-all")
+    suspend fun markAllReportsRead(): Map<String, Any>
+
+    @DELETE("reports/{id}")
+    suspend fun deleteReport(@Path("id") id: String): Response<Unit>
+
     @GET("documents/duplicates")
     suspend fun documentDuplicates(): List<DuplicateGroup>
 

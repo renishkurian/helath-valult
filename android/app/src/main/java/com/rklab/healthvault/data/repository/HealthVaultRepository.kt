@@ -783,6 +783,21 @@ class HealthVaultRepository(
     suspend fun getDocument(id: String): DocumentOut = api.getDocument(id)
     suspend fun documentDuplicates() = api.documentDuplicates()
 
+    // Today screen + reporting agent
+    suspend fun dashboardSummary() = api.dashboardSummary()
+    suspend fun listReports() = api.listReports()
+    suspend fun reportSettings() = api.reportSettings()
+    suspend fun updateReportSettings(body: ReportSettingsIn) = api.updateReportSettings(body)
+    /** Returns null when nothing new needed an alert (server sends JSON null). */
+    suspend fun runReport(kind: String, deliver: Boolean = false): ReportOut? {
+        val r = api.runReport(ReportRunIn(kind, deliver))
+        if (!r.isSuccessful) throw retrofit2.HttpException(r)
+        return r.body()
+    }
+    suspend fun markReportRead(id: String) = api.markReportRead(id)
+    suspend fun markAllReportsRead() = api.markAllReportsRead()
+    suspend fun deleteReport(id: String) = api.deleteReport(id).requireOk()
+
     suspend fun downloadDocumentFile(documentId: String, fileId: String, destination: File): File {
         val body = api.downloadDocumentFile(documentId, fileId)
         body.byteStream().use { input ->

@@ -1,4 +1,5 @@
-"""Lightweight in-process jobs. Drive backup, EMI auto-post, and Gmail sync check once a minute."""
+"""Lightweight in-process jobs, once a minute: Drive backup, EMI auto-post, Gmail sync,
+reminder notifications and the reporting agent (digests + alerts)."""
 from __future__ import annotations
 
 import asyncio
@@ -38,6 +39,11 @@ async def _loop(stop: asyncio.Event) -> None:
             await asyncio.to_thread(run_due_reminder_notifications)
         except Exception:
             log.exception("reminder notification job failed")
+        try:
+            from app.reports import run_due_reports
+            await asyncio.to_thread(run_due_reports)
+        except Exception:
+            log.exception("reporting agent job failed")
         try:
             await asyncio.wait_for(stop.wait(), timeout=60)
         except asyncio.TimeoutError:
