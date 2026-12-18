@@ -1785,3 +1785,28 @@ data class FamilyRequestOut(
 ) {
     val isPending: Boolean get() = status == "pending"
 }
+
+// ---------- finance: budgets & auto-tag rules ----------
+data class FinanceBudgetIn(val category_id: String, val year_month: String, val amount: Double)
+data class FinanceBudgetOut(
+    val id: String,
+    val category_id: String,
+    val category_name: String = "",
+    val year_month: String,
+    val amount: Double,
+    val spent: Double = 0.0
+)
+data class FinanceRuleIn(
+    val match_text: String,
+    val category_id: String? = null,
+    val txn_type: String? = null,
+    val payee: String? = null
+)
+data class FinanceRuleOut(
+    val id: String,
+    val match_text: String,
+    val category_id: String? = null,
+    val category_name: String? = null,
+    val txn_type: String? = null,
+    val payee: String? = null
+)

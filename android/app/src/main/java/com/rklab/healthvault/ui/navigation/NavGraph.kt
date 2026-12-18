@@ -100,6 +100,8 @@ private object Routes {
     const val FINANCE_ACCOUNT = "finance_account/{accountId}"
     const val FINANCE_INBOX = "finance_inbox"
     const val FINANCE_EMI = "finance_emi"
+    const val FINANCE_BUDGETS = "finance_budgets"
+    const val FINANCE_RULES = "finance_rules"
     const val LOCKER = "locker"
     const val LOCKER_EXPIRING = "locker_expiring"
     const val LOCKER_ADD = "locker_add?type={type}&scan={scan}&folder={folder}&person={person}"
@@ -873,6 +875,8 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
                     onOpenModules = { navController.navigate(Routes.MODULES) },
                     onOpenInbox = { navController.navigate(Routes.FINANCE_INBOX) },
                     onOpenEmi = { navController.navigate(Routes.FINANCE_EMI) },
+                    onOpenBudgets = { navController.navigate(Routes.FINANCE_BUDGETS) },
+                    onOpenRules = { navController.navigate(Routes.FINANCE_RULES) },
                     onOpenAiProviders = { navController.navigate(Routes.AI_PROVIDERS) },
                     onOpenExpense = { navController.navigate(Routes.EXPENSE) },
                     onOpenTrash = { navController.navigate(Routes.FINANCE_TRASH) }
@@ -883,6 +887,12 @@ fun HealthVaultNavGraph(repository: HealthVaultRepository) {
             }
             composable(Routes.FINANCE_EMI) {
                 FinanceEmiScreen(repository) { navController.popBackStack() }
+            }
+            composable(Routes.FINANCE_BUDGETS) {
+                FinanceBudgetsScreen(repository) { navController.popBackStack() }
+            }
+            composable(Routes.FINANCE_RULES) {
+                FinanceRulesScreen(repository) { navController.popBackStack() }
             }
             composable(
                 Routes.FINANCE_ADD,

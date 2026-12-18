@@ -685,6 +685,24 @@ interface ApiService {
     @DELETE("finance/emis/{id}")
     suspend fun deleteFinanceEmi(@Path("id") id: String): Response<Unit>
 
+    @GET("finance/budgets")
+    suspend fun listFinanceBudgets(@Query("year_month") yearMonth: String? = null): List<FinanceBudgetOut>
+
+    @POST("finance/budgets")
+    suspend fun saveFinanceBudget(@Body body: FinanceBudgetIn): FinanceBudgetOut
+
+    @DELETE("finance/budgets/{id}")
+    suspend fun deleteFinanceBudget(@Path("id") id: String): Map<String, Any>
+
+    @GET("finance/rules")
+    suspend fun listFinanceRules(): List<FinanceRuleOut>
+
+    @POST("finance/rules")
+    suspend fun createFinanceRule(@Body body: FinanceRuleIn): FinanceRuleOut
+
+    @DELETE("finance/rules/{id}")
+    suspend fun deleteFinanceRule(@Path("id") id: String): Map<String, Any>
+
     @GET("finance/reports")
     suspend fun financeReports(
         @Query("year_month") yearMonth: String? = null,

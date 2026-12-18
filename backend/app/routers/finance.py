@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import calendar
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -1478,15 +1479,15 @@ def list_budgets(
         models.FinanceBudget.user_id == uid, models.FinanceBudget.year_month == ym,
     ).all()
     cats = _cat_map(db, uid)
-    spent_map: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
-    txns = _txn_query(db, uid).filter(
+    spent_rows = _txn_query(db, uid).filter(
         models.FinanceTransaction.txn_type == "expense",
         models.FinanceTransaction.txn_date >= start,
         models.FinanceTransaction.txn_date <= end,
-    ).all()
-    for t in txns:
-        if t.category_id:
-            spent_map[t.category_id] += _dec(t.amount)
+        models.FinanceTransaction.category_id.isnot(None),
+    ).with_entities(
+        models.FinanceTransaction.category_id, func.sum(models.FinanceTransaction.amount),
+    ).group_by(models.FinanceTransaction.category_id).all()
+    spent_map = {cid: _dec(total or 0) for cid, total in spent_rows}
     return [
         schemas.FinanceBudgetOut(
             id=b.id, category_id=b.category_id,
@@ -1503,18 +1504,38 @@ def create_budget(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    """Set the budget for a category and month (updates it if one exists)."""
     require_owner(current_user)
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", body.year_month or ""):
+        raise HTTPException(400, "Month must look like 2026-04")
+    if body.amount <= 0:
+        raise HTTPException(400, "Budget amount must be more than zero")
     cat = _get_category(db, current_user, body.category_id)
-    row = models.FinanceBudget(
-        user_id=_owned(db, current_user), category_id=cat.id,
-        year_month=body.year_month, amount=_dec(body.amount),
-    )
-    db.add(row)
+    uid = _owned(db, current_user)
+    row = db.query(models.FinanceBudget).filter(
+        models.FinanceBudget.user_id == uid,
+        models.FinanceBudget.category_id == cat.id,
+        models.FinanceBudget.year_month == body.year_month,
+    ).first()
+    if row:
+        row.amount = _dec(body.amount)
+    else:
+        row = models.FinanceBudget(
+            user_id=uid, category_id=cat.id, year_month=body.year_month, amount=_dec(body.amount),
+        )
+        db.add(row)
     db.commit()
     db.refresh(row)
+    start, end = _month_bounds(row.year_month)
+    spent = _txn_query(db, uid).filter(
+        models.FinanceTransaction.txn_type == "expense",
+        models.FinanceTransaction.category_id == cat.id,
+        models.FinanceTransaction.txn_date >= start,
+        models.FinanceTransaction.txn_date <= end,
+    ).with_entities(func.sum(models.FinanceTransaction.amount)).scalar()
     return schemas.FinanceBudgetOut(
         id=row.id, category_id=row.category_id, category_name=cat.name,
-        year_month=row.year_month, amount=_f(row.amount), spent=0,
+        year_month=row.year_month, amount=_f(row.amount), spent=_f(spent or 0),
     )
 
 
@@ -1572,6 +1593,19 @@ def create_recurring(
         txn_type=row.txn_type, amount=_f(row.amount), payee=row.payee, notes=row.notes,
         frequency=row.frequency, next_due=row.next_due, active=True,
     )
+
+
+@router.delete("/recurring/{rid}")
+def delete_recurring(rid: str, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+    require_owner(current_user)
+    row = db.query(models.FinanceRecurring).filter(
+        models.FinanceRecurring.id == rid, models.FinanceRecurring.user_id == _owned(db, current_user),
+    ).first()
+    if not row:
+        raise HTTPException(404, "Recurring item not found")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/recurring/{rid}/pay")
@@ -2152,6 +2186,12 @@ def create_rule(
     current_user: models.User = Depends(get_current_user),
 ):
     require_owner(current_user)
+    if not body.match_text.strip():
+        raise HTTPException(400, "Enter the text to match")
+    if body.txn_type and body.txn_type not in TXN_TYPES:
+        raise HTTPException(400, "Unknown transaction type")
+    if body.category_id:
+        _get_category(db, current_user, body.category_id)
     row = models.FinanceRule(
         user_id=_owned(db, current_user), match_text=body.match_text.strip(),
         category_id=body.category_id, txn_type=body.txn_type, payee=body.payee,

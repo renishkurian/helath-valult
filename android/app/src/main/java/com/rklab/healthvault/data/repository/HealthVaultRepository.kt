@@ -494,6 +494,12 @@ class HealthVaultRepository(
     suspend fun financeReports(yearMonth: String? = null, kind: String = "expense") =
         api.financeReports(yearMonth, kind)
     suspend fun financeCharts(yearMonth: String? = null) = api.financeCharts(yearMonth)
+    suspend fun listFinanceBudgets(yearMonth: String) = api.listFinanceBudgets(yearMonth)
+    suspend fun saveFinanceBudget(body: FinanceBudgetIn) = api.saveFinanceBudget(body)
+    suspend fun deleteFinanceBudget(id: String) = api.deleteFinanceBudget(id)
+    suspend fun listFinanceRules() = api.listFinanceRules()
+    suspend fun createFinanceRule(body: FinanceRuleIn) = api.createFinanceRule(body)
+    suspend fun deleteFinanceRule(id: String) = api.deleteFinanceRule(id)
     suspend fun listFinanceAiKeys() = api.listFinanceAiKeys()
     suspend fun createFinanceAiKey(body: FinanceAiKeyIn) = api.createFinanceAiKey(body)
     suspend fun listFinanceMessages() = api.listFinanceMessages()

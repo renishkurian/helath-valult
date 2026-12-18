@@ -479,6 +479,8 @@ fun FinanceMoreScreen(
     onOpenModules: () -> Unit,
     onOpenInbox: () -> Unit,
     onOpenEmi: () -> Unit = {},
+    onOpenBudgets: () -> Unit = {},
+    onOpenRules: () -> Unit = {},
     onOpenAiProviders: () -> Unit = {},
     onOpenExpense: () -> Unit = {},
     onOpenTrash: () -> Unit = {}
@@ -488,10 +490,12 @@ fun FinanceMoreScreen(
         Spacer(Modifier.height(20.dp))
         IncomingSmsToggle()
         Spacer(Modifier.height(8.dp))
+        MoreRow("Budgets", "Monthly limits per category — see what's left") { onOpenBudgets() }
         MoreRow("Recurring payments", "EMI, chitty, loan, rent — auto-add and due alerts") { onOpenEmi() }
         MoreRow("Trash", "Restore deleted entries or empty them for good") { onOpenTrash() }
         MoreRow("Expense Analyser", "Gmail bank alerts — match, fill gaps, then post") { onOpenExpense() }
         MoreRow("AI & SMS inbox", "Review pending tags or paste a message") { onOpenInbox() }
+        MoreRow("Auto-tag rules", "\"SWIGGY\" → Food: tag SMS and email entries your way") { onOpenRules() }
         MoreRow("AI providers", "Shared keys for SMS tagging and Ask AI") { onOpenAiProviders() }
         MoreRow("Switch module", "Health / Passwords / Money / Mail") { onOpenModules() }
     }
